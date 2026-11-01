@@ -58,7 +58,10 @@ SRP6_N = int("894B645E89E1535BBDAD5B8B290650530801B18EBFBF5E8FAB3C82872A3E9BB7",
 SRP6_G = 7
 
 
-def srp6_salt_verifier(username: str, password: str) -> tuple[bytes, bytes]:
+def srp6_salt_verifier(
+    username: str,
+    password: str,
+) -> tuple[bytes, bytes]:
     salt = os.urandom(32)
     h1 = hashlib.sha1(f"{username}:{password}".encode()).digest()
     h2 = hashlib.sha1(salt + h1).digest()
@@ -654,7 +657,6 @@ def main() -> None:
             "account": str(current_account.id),
             "name": sql_quote(name),
             "race": str(race),
-            "gender": str(rng.randint(0, 1)),
             "online": "0",
             "at_login": "0",
             "extra_flags": "0",

@@ -26,6 +26,7 @@
  */
 
 #include "BotSpawnRandom.h"
+#include "BotAppearance.h"
 #include "BotGear.h"
 #include "AccountMgr.h"
 #include "BotAI.h"
@@ -41,9 +42,11 @@
 #include "BotZoneProgression.h"
 #include "Config.h"
 #include "DatabaseEnv.h"
+#include "DBCStores.h"
 #include "Log.h"
 #include "ObjectMgr.h"
 #include "Player.h"
+#include "Random.h"
 #include "ScriptMgr.h"
 #include "World.h"
 #include <algorithm>
@@ -404,7 +407,23 @@ uint32 FindOrCreateBotAccount(std::string const& prefix, uint32 charactersPerAcc
     return 0;
 }
 
-// Clones one `characters` row (guid/account/name/race/gender/online/at_login overridden,
+std::optional<BotAppearance::Appearance> SelectBotAppearance(uint8 race, uint8 gender)
+{
+    static std::vector<BotAppearance::Section> const sections = []
+    {
+        std::vector<BotAppearance::Section> result;
+        for (CharSectionsEntry const* section : sCharSectionsStore)
+            result.push_back({section->Race, section->Gender, section->GenType,
+                section->Flags, section->Type, section->Color});
+        return result;
+    }();
+    return BotAppearance::Select(sections, race, gender, [](std::size_t count)
+    {
+        return urand(0, static_cast<uint32>(count - 1));
+    });
+}
+
+// Clones one `characters` row (identity, validated appearance, online and at_login overridden,
 // everything else -- level, gear, spells, position -- inherited from the template) plus its
 // `character_homebind` row (needed for hearthstone/recall and death handling; every existing
 // test-bot character has one). Name is our own letters-only generated string, so no escaping
@@ -412,6 +431,20 @@ uint32 FindOrCreateBotAccount(std::string const& prefix, uint32 charactersPerAcc
 ObjectGuid::LowType CloneCharacter(uint32 templateGuid, uint32 accountId, std::string const& name,
     uint8 race, uint8 gender, std::vector<std::pair<std::string, std::string>> const& overrides = {})
 {
+    auto appearance = SelectBotAppearance(race, gender);
+    if (!appearance)
+    {
+        LOG_ERROR("module.coa-playerbots", "No compatible appearance for bot race {} gender {}", race, gender);
+        return 0;
+    }
+    auto validatedOverrides = overrides;
+    for (auto const& [column, value] : std::array<std::pair<char const*, uint32>, 5>{{
+        {"skin", appearance->Skin}, {"face", appearance->Face}, {"hairStyle", appearance->HairStyle},
+        {"hairColor", appearance->HairColor}, {"facialStyle", appearance->FacialStyle}}})
+    {
+        std::erase_if(validatedOverrides, [column](auto const& entry) { return entry.first == column; });
+        validatedOverrides.emplace_back(column, std::to_string(value));
+    }
     std::vector<std::string> const& columns = CharacterColumns();
     ObjectGuid::LowType newGuid = sObjectMgr->GetGenerator<HighGuid::Player>().Generate();
 
@@ -420,9 +453,9 @@ ObjectGuid::LowType CloneCharacter(uint32 templateGuid, uint32 accountId, std::s
     for (std::string const& col : columns)
     {
         insertCols << "`" << col << "`,";
-        auto overrideItr = std::find_if(overrides.begin(), overrides.end(),
+        auto overrideItr = std::find_if(validatedOverrides.begin(), validatedOverrides.end(),
             [&col](std::pair<std::string, std::string> const& entry) { return entry.first == col; });
-        if (overrideItr != overrides.end())
+        if (overrideItr != validatedOverrides.end())
             selectVals << overrideItr->second << ",";
         else if (col == "guid")
             selectVals << newGuid << ",";
@@ -821,6 +854,8 @@ ObjectGuid::LowType CreateBotClone(uint8 race, ChatHandler* handler, uint8 level
         overrides = FreshCharacterOverrides(level);
 
     ObjectGuid::LowType newGuid = CloneCharacter(templateGuid, accountId, name, race, gender, overrides);
+    if (!newGuid)
+        return 0;
 
     uint32 spec = 0;
     if (level)
