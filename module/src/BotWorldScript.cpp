@@ -81,6 +81,7 @@ public:
         PLAYERHOOK_ON_PLAYER_KILLED_BY_CREATURE, PLAYERHOOK_ON_PLAYER_JUST_DIED,
         PLAYERHOOK_ON_MAP_CHANGED, PLAYERHOOK_ON_PLAYER_ENTER_COMBAT,
         PLAYERHOOK_ON_PLAYER_QUEST_ACCEPT, PLAYERHOOK_ON_PLAYER_COMPLETE_QUEST,
+        PLAYERHOOK_ON_QUEST_ABANDON,
         PLAYERHOOK_ON_PLAYER_RESURRECT
     }) { }
 
@@ -126,6 +127,15 @@ public:
             return;
         HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
             HumanLike::MemoryEventType::QuestAccepted, quest->GetQuestId(), 0, 1,
+            HumanLike::MemoryImportance::Normal);
+    }
+
+    void OnPlayerQuestAbandon(Player* player, uint32 questId) override
+    {
+        if (!player || !BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
+            return;
+        HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
+            HumanLike::MemoryEventType::QuestAbandoned, questId, 0, 1,
             HumanLike::MemoryImportance::Normal);
     }
 
