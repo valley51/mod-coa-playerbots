@@ -15,6 +15,7 @@
 
 class ChatHandler;
 class Player;
+namespace HumanLike { struct PersonaProfile; }
 struct ItemTemplate;
 struct Loot;
 
@@ -175,6 +176,10 @@ namespace BotAI
     // Prints the persistent personality and current solo intent for one bot. This is both an
     // operator-facing inspection tool and a deliberately small first UI for the human-behavior layer.
     void ReportProfile(Player* bot, ChatHandler* handler);
+
+    // Returns the expanded, deterministic HumanLike profile adapted from the existing
+    // coa.bot_profile PlayerSettings data. Does not write settings or perform database work.
+    bool GetHumanLikePersona(Player* bot, HumanLike::PersonaProfile& out);
 
     // Prints this bot's full resource snapshot (native power bar(s) + every custom Ascension
     // resource channel its class has) -- see engine/CombatResource.h. Live-testing/verification
