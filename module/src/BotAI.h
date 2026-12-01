@@ -66,7 +66,7 @@ namespace BotAI
     // period for a real resurrect, else release spirit and corpse-run; wait at the graveyard
     // instead of corpse-running while in a battleground) -- see BotAI.cpp's
     // UpdateDeathHandling for the full behavior.
-    void Update(Player* bot, uint32 diff);
+    void Update(Player* bot, uint32 diff, bool allowNewAmbientWork = true);
 
     // Loads the static loot classification bot gathering needs (which gameobject loot templates are
     // quest-only). Called once from the module's OnStartup, after the world's loot store is loaded.
