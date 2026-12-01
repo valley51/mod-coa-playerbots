@@ -217,6 +217,20 @@ The queue is bounded globally and per bot, coalesces identical (bot, type, other
 
 **Not yet complete:** no gameplay producer, persistence consumer, retention/compaction or restart recovery is wired. The queue remains an isolated contract until the consumer/ledger exists; do not enqueue live gameplay events yet.
 
+### P0-A4-B implementation status
+
+Added `humanlike/MemoryLedger.h` and migration `dist/sql/2026_12_02_01_humanlike_memory_ledger.sql`. Connected real event producers for quest task start/completion/failure, death, dungeon map entry, boss attempt/clear, resurrection, help given/received, temporary party formation/dissolution and dynamic encounter start/resolution.
+
+Storage model:
+- `mod_coa_bot_memory_event`: detailed episodic events, indexed for bot history and retention.
+- `mod_coa_bot_memory_summary`: compact long-term aggregate keyed by bot/event/other GUID/subject.
+- short-term cache: 32 recent events per bot.
+- long-term cache: bounded summary rows restored at startup.
+- asynchronous batch size 128; at most 4 pending transactions; retries up to 5; shutdown wait capped at 3 seconds.
+- retention: 30-day detailed events, 365-day summary by default, cleanup queued hourly.
+
+The migration must be applied before setting `CoaBots.HumanLike.Memory.Enable=1`; shipped default remains disabled to protect existing deployments. The MemoryEventQueue is mutex-protected because PlayerScript callbacks may execute on map threads. No synchronous SQL write occurs in event producers or the world tick; bounded startup SELECTs are synchronous. The pure memory queue test is in the MSVC test runner, but full CoA build, MSVC suite, live DB migration/restart/outage tests and load tests are still pending. See `docs/humanlike-ai/P0-A4-B-MEMORY-LEDGER.md` for rollout steps.
+
 ## P0-A5 — Persistent relationship store contract
 
 **Goal:** Add the durable relationship graph without changing existing group mechanics.
