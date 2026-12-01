@@ -159,7 +159,8 @@ namespace HumanLike
                     MemoryEvent& latest = recent.back();
                     if (latest.type == type && latest.subjectId == subjectId && latest.otherGuid == otherGuid)
                     {
-                        latest.value = SaturatingAdd(latest.value, value);
+                        latest.value = event.value;
+                        latest.occurrences = SaturatingAdd(latest.occurrences, event.occurrences);
                         latest.occurredAtMs = event.occurredAtMs;
                     }
                     else
@@ -271,7 +272,7 @@ namespace HumanLike
         void LoadRecentEvents()
         {
             QueryResult result = CharacterDatabase.Query(Acore::StringFormat(
-                "SELECT bot_guid, other_guid, occurred_at_ms, subject_id, event_value, event_type, importance "
+                "SELECT bot_guid, other_guid, occurred_at_ms, subject_id, event_value, occurrences, event_type, importance "
                 "FROM mod_coa_bot_memory_event WHERE occurred_at_ms >= {} "
                 "ORDER BY id DESC LIMIT {}",
                 NowUnixMs() - std::uint64_t(_eventRetentionDays) * 24ULL * 60ULL * 60ULL * 1000ULL,
@@ -289,8 +290,9 @@ namespace HumanLike
                 event.occurredAtMs = fields[2].Get<std::uint64_t>();
                 event.subjectId = fields[3].Get<std::uint32_t>();
                 event.value = fields[4].Get<std::uint32_t>();
-                event.type = static_cast<MemoryEventType>(fields[5].Get<std::uint8_t>());
-                event.importance = static_cast<MemoryImportance>(fields[6].Get<std::uint8_t>());
+                event.occurrences = fields[5].Get<std::uint32_t>();
+                event.type = static_cast<MemoryEventType>(fields[6].Get<std::uint8_t>());
+                event.importance = static_cast<MemoryImportance>(fields[7].Get<std::uint8_t>());
                 auto& recent = loaded[event.botGuid];
                 if (recent.size() < RECENT_PER_BOT)
                     recent.push_back(event);
@@ -356,10 +358,10 @@ namespace HumanLike
             {
                 transaction->Append(
                     "INSERT INTO mod_coa_bot_memory_event "
-                    "(bot_guid, other_guid, occurred_at_ms, subject_id, event_value, event_type, importance) "
-                    "VALUES ({}, {}, {}, {}, {}, {}, {})",
+                    "(bot_guid, other_guid, occurred_at_ms, subject_id, event_value, occurrences, event_type, importance) "
+                    "VALUES ({}, {}, {}, {}, {}, {}, {}, {})",
                     event.botGuid, event.otherGuid, event.occurredAtMs, event.subjectId,
-                    event.value, uint32(event.type), uint32(event.importance));
+                    event.value, event.occurrences, uint32(event.type), uint32(event.importance));
 
                 transaction->Append(
                     "INSERT INTO mod_coa_bot_memory_summary "
@@ -370,7 +372,7 @@ namespace HumanLike
                     "last_occurred_at_ms = GREATEST(last_occurred_at_ms, VALUES(last_occurred_at_ms)), "
                     "last_value = VALUES(last_value)",
                     event.botGuid, uint32(event.type), event.otherGuid, event.subjectId,
-                    std::max<std::uint32_t>(1, event.value), event.occurredAtMs, event.occurredAtMs, event.value);
+                    event.occurrences, event.occurredAtMs, event.occurredAtMs, event.value);
             }
 
             std::vector<MemoryEvent> retryBatch = std::move(batch);
@@ -388,7 +390,7 @@ namespace HumanLike
                             summary.firstOccurredAtMs = event.occurredAtMs;
                         else
                             summary.firstOccurredAtMs = std::min(summary.firstOccurredAtMs, event.occurredAtMs);
-                        summary.eventCount += std::max<std::uint32_t>(1, event.value);
+                        summary.eventCount += event.occurrences;
                         summary.lastOccurredAtMs = std::max(summary.lastOccurredAtMs, event.occurredAtMs);
                         summary.lastValue = event.value;
                         ++_metrics.persisted;
