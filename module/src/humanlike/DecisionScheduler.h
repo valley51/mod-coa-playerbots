@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <map>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -205,8 +206,30 @@ namespace HumanLike
             return result;
         }
 
+        bool HasPending(std::uint64_t botGuid, WorkKind kind) const
+        {
+            return _index.find(JobKey{botGuid, kind}) != _index.end();
+        }
+
+        void MarkReady(ScheduledWork const& job)
+        {
+            if (job.botGuid)
+                _ready.insert(JobKey{job.botGuid, job.kind});
+        }
+
+        bool IsReady(std::uint64_t botGuid, WorkKind kind) const
+        {
+            return _ready.find(JobKey{botGuid, kind}) != _ready.end();
+        }
+
+        bool ConsumeReady(std::uint64_t botGuid, WorkKind kind)
+        {
+            return _ready.erase(JobKey{botGuid, kind}) != 0;
+        }
+
         void Cancel(std::uint64_t botGuid, WorkKind kind)
         {
+            _ready.erase(JobKey{botGuid, kind});
             auto found = _index.find(JobKey{botGuid, kind});
             if (found == _index.end())
                 return;
@@ -217,6 +240,14 @@ namespace HumanLike
 
         void CancelBot(std::uint64_t botGuid)
         {
+            for (auto it = _ready.begin(); it != _ready.end();)
+            {
+                if (it->botGuid == botGuid)
+                    it = _ready.erase(it);
+                else
+                    ++it;
+            }
+
             for (auto it = _index.begin(); it != _index.end();)
             {
                 if (it->first.botGuid != botGuid)
@@ -236,6 +267,7 @@ namespace HumanLike
             for (Queue& queue : _queues)
                 queue.clear();
             _index.clear();
+            _ready.clear();
             _size = 0;
             _priorityCursor = 0;
         }
@@ -262,8 +294,14 @@ namespace HumanLike
         std::size_t _priorityCursor = 0;
         std::array<Queue, PriorityCount> _queues;
         std::unordered_map<JobKey, Locator, JobKeyHash> _index;
+        std::unordered_set<JobKey, JobKeyHash> _ready;
         SchedulerMetrics _metrics;
     };
+    inline DecisionScheduler& GlobalDecisionScheduler()
+    {
+        static DecisionScheduler scheduler(8192);
+        return scheduler;
+    }
 }
 
 #endif // COA_PLAYERBOTS_HUMANLIKE_DECISION_SCHEDULER_H
