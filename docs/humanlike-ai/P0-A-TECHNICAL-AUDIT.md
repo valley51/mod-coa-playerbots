@@ -88,7 +88,11 @@ Added pointer-free `BehaviorContext.h`, pure `BehaviorPolicy.h`, and `humanlike_
 
 ### P0-A3 scheduler implementation status
 
-Added `humanlike/DecisionScheduler.h` and `humanlike_scheduler_tests.cpp`. The scheduler is a bounded, pull-based, pointer-free queue keyed by (bot GUID, work kind), with coalescing, due-time ordering, five low/medium-frequency priority classes, per-priority and global dispatch budgets, cancellation on bot logout, queue-full backpressure and metrics. It deliberately excludes combat/movement/emergency work and stores no callbacks or core object pointers. The MSVC test runner includes the new test. This is currently a pure scheduler component: no BotMgr runtime dispatch hook or production work producer is connected yet, and no full compile/test or load test is claimed.
+Added `humanlike/DecisionScheduler.h` and `humanlike_scheduler_tests.cpp`. The scheduler is a bounded, pull-based, pointer-free queue keyed by (bot GUID, work kind), with coalescing, due-time ordering, five low/medium-frequency priority classes, per-priority and global dispatch budgets, cancellation on bot logout, queue-full backpressure and metrics. It deliberately excludes combat/movement/emergency work and stores no callbacks or core object pointers. The MSVC test runner includes the new test.
+
+Runtime integration is now present for one low-priority workload: ambient life discovery and the creation of new ambient errands. `BotMgr::Update` schedules one `AmbientActivity` job per bot, drains a configured bounded number per world tick, and marks jobs ready for the next eligible BotAI update. `BotAI::Update` consumes the ready token and passes the allow-new-work gate to `UpdateSoloWorld`; `BotWorldBehavior::UpdateBeforeSolo` still advances existing errands every normal AI tick but only starts new needs/discovers taxi nodes when allowed, and `UpdateAfterSolo` only starts new cosmetic errands when allowed. `BotAI::Forget` cancels queued and ready work. Existing combat/group/BG AI cadence is unchanged. Config defaults: ambient interval 3000ms, budget 64 jobs/world tick.
+
+This is a first low-priority runtime integration, not a complete scheduler migration. No production scheduler consumer exists yet for social, persistence or model work. No full CoA compile/test or population load test is claimed.
 
 ## 5. Target incremental architecture
 
