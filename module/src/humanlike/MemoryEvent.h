@@ -43,7 +43,8 @@ namespace HumanLike
         std::uint64_t otherGuid = 0;
         std::uint64_t occurredAtMs = 0;
         std::uint32_t subjectId = 0; // quest, dungeon, boss, item or encounter id
-        std::uint32_t value = 0;     // count, result code or compact numeric context
+        std::uint32_t value = 0;     // result code or compact numeric context
+        std::uint32_t occurrences = 1; // number of coalesced source events
         MemoryEventType type = MemoryEventType::QuestStarted;
         MemoryImportance importance = MemoryImportance::Normal;
         std::uint8_t retryCount = 0; // transient in-memory retry budget; never persisted
