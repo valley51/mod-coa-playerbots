@@ -98,6 +98,10 @@ Runtime integration is now present for one low-priority workload: ambient life d
 
 This is a first low-priority runtime integration, not a complete scheduler migration. No production scheduler consumer exists yet for social, persistence or model work. No full CoA compile/test or population load test is claimed.
 
+### P0-A4 memory event queue foundation status
+
+Added `humanlike/MemoryEvent.h`, `humanlike/MemoryEventQueue.h`, and `humanlike_memory_queue_tests.cpp`. The queue provides compact pointer-free typed events, per-bot and global capacity limits, duplicate coalescing, round-robin draining across bots, low-priority dropping, eviction of oldest low-priority events for higher-importance arrivals, strict preservation of High/Critical events, and per-bot cleanup. The test was compiled with g++ C++20 and `-Wall -Wextra -Werror` in the implementation environment and passed. The test is added to the MSVC test runner. Event producers, durable storage and background consumer are intentionally not connected yet; do not emit events into a queue with no consumer.
+
 ## 5. Target incremental architecture
 
 Add a new namespace and directory: `module/src/humanlike/`. It is a policy layer, not a second BotAI.
