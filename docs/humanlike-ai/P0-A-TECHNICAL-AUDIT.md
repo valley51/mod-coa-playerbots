@@ -50,9 +50,9 @@ No existing source, SQL, config, test, workflow, or documentation file is to be 
 
 ## 4. P0-A audit findings / gaps
 
-### A. Persona foundation exists, but is narrow
+### A. Persona foundation already persists in PlayerSettings — no duplicate persona table
 
-The current six archetypes and activity preference values provide a good seed. Missing for the selected scope: durable schema/versioning for a richer profile, combat proficiency, risk tolerance, social initiative, economic style, preferred activities/hubs, role identity, and controlled trait evolution. Existing PlayerSettings are the migration source of truth; retain their values and provide a compatibility reader during rollout.
+Source inspection confirms `BotAI.cpp` uses `BOT_PROFILE_SETTING = "coa.bot_profile"`, `PROFILE_VERSION = 1`, and PlayerSettings slots 0–8 for version, archetype, questing, gathering, fishing, grinding, patience, sociability and seed. `SavePersonality`, `EnsurePersonality` and `MakeWorldPersona` are the current persistence/load/adapter path. This supersedes the initial proposal for `character_bot_persona`: do not create that table in P0-A1. Preserve slots 0–8 exactly; inspect the actual core PlayerSettings key/value limits and persistence implementation before appending versioned fields. A separate persona table requires a demonstrated technical need and explicit review. New missing traits include combat proficiency, risk tolerance, social initiative, economic style, preferred hubs, role identity and controlled trait evolution.
 
 ### B. State ownership is distributed
 
