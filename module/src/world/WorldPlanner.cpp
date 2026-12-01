@@ -504,6 +504,7 @@ namespace WorldPlanner
                 in.failureStrikes = suspensions == state.questSuspensions.end() ? 0 : suspensions->second;
                 in.dangerous = def.elite;
                 in.questingTrait = float(state.persona.questing);
+                in.riskTolerance = float(state.persona.riskTolerance);
                 in.jitter = WorldUtility::Jitter(botRaw, (uint64(questId) << 8) | index);
                 objectives.push_back(std::move(c));
             }
