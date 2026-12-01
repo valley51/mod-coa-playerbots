@@ -135,7 +135,7 @@ namespace
             state.socialUntilMs = now + REZ_CAST_MAX_MS;
             Count(state.metrics, &WorldMetrics::resurrections);
             HumanLike::GlobalMemoryLedger().Record(bot->GetGUID().GetCounter(),
-                HumanLike::MemoryEventType::Resurrected, 0, other->GetGUID().GetCounter(), 1,
+                HumanLike::MemoryEventType::ResurrectionAttempted, 0, other->GetGUID().GetCounter(), 1,
                 HumanLike::MemoryImportance::High);
             NoteEvent(state, Acore::StringFormat("resurrecting {}", other->GetName()));
             return true;
