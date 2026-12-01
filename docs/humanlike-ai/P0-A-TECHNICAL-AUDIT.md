@@ -84,7 +84,7 @@ No synchronous SQL per tick; no synchronous network/model call; no unbounded per
 
 ### P0-A2 initial implementation status
 
-Added pointer-free `BehaviorContext.h`, pure `BehaviorPolicy.h`, and `humanlike_behavior_policy_tests.cpp`. Policy outputs bounded multipliers for activity preferences, combat style, social initiative and rest preference. It cannot execute actions or bypass existing safety/validation. The MSVC test runner now includes this suite. This is a pure policy layer; it is not yet consumed by WorldBrain or ActionEvaluator.
+Added pointer-free `BehaviorContext.h`, pure `BehaviorPolicy.h`, and `humanlike_behavior_policy_tests.cpp`. Policy outputs bounded multipliers for activity preferences, combat style, social initiative and rest preference. It cannot execute actions or bypass existing safety/validation. The MSVC test runner now includes this suite. `WorldPersona` has been extended additively with the derived traits; `BotAI::MakeWorldPersona` fills them through `GetHumanLikePersona`, and `WorldPlanner` now applies risk-tolerance weighting to dangerous elite objectives via `WorldUtility::ScoreObjective`. Combat style and social multipliers remain advisory and are not yet consumed by ActionEvaluator/WorldSocial.
 
 ## 5. Target incremental architecture
 
