@@ -111,6 +111,15 @@ Acceptance:
 - Pure tests cover bounds, deterministic results, trait influence, no-op neutral profile and conflict resolution.
 - Existing baseline behavior remains unchanged when HumanLike is disabled.
 
+### P0-A2 implementation status
+
+Added:
+- `module/src/humanlike/BehaviorContext.h` — pointer-free immutable snapshot.
+- `module/src/humanlike/BehaviorPolicy.h` — pure, bounded policy multipliers.
+- `module/tests/humanlike_behavior_policy_tests.cpp` — neutral profile, trait effects, context dampening and bounds.
+
+The test is included in `tools/run_training_tests.py`. This policy currently has no runtime consumer. Next integration must map outputs to existing `WorldUtility`/`ActionEvaluator` score modifiers without bypassing spell validation, emergency healing, movement ownership, group rules or economy constraints. Do not connect to live decisions until baseline and test build pass.
+
 ## P0-A3 — Staggered DecisionScheduler and budgets
 
 **Goal:** Add no new full-population per-frame work.
