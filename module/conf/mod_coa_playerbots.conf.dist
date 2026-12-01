@@ -619,7 +619,7 @@ CoaBots.HumanLike.MetricsLogIntervalMs = 60000
 # Apply dist/sql/2026_12_02_01_humanlike_memory_ledger.sql before enabling this subsystem.
 # CoaBots.HumanLike.Memory.Enable
 #     Description: Enable event capture, short-term memory cache and asynchronous persistence.
-#     Default:     1
+#     Default:     0 (enable only after applying the SQL migration)
 #
 # CoaBots.HumanLike.Memory.EventRetentionDays
 #     Description: Retention window for detailed episodic events.
@@ -629,6 +629,6 @@ CoaBots.HumanLike.MetricsLogIntervalMs = 60000
 #     Description: Retention window for compact long-term event aggregates.
 #     Default:     365
 #
-CoaBots.HumanLike.Memory.Enable = 1
+CoaBots.HumanLike.Memory.Enable = 0
 CoaBots.HumanLike.Memory.EventRetentionDays = 30
 CoaBots.HumanLike.Memory.SummaryRetentionDays = 365
