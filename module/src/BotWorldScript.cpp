@@ -4,10 +4,13 @@
 #include "BotTalentBuilds.h"
 #include "BotWorldBehavior.h"
 #include "WorldBrain.h"
+#include "humanlike/MemoryLedger.h"
 #include "DangerMap.h"
 #include "world/encounters/WorldEncounterDirector.h"
 #include "Config.h"
 #include "Creature.h"
+#include "Map.h"
+#include "Unit.h"
 #include "KillRewarder.h"
 #include "Log.h"
 #include "Group.h"
@@ -26,6 +29,7 @@ public:
     {
         CoaTraining::Update(diff);
         sBotMgr->Update(diff);
+        HumanLike::GlobalMemoryLedger().Update(diff);
     }
 
     // Called by the world server's main function as soon as the world loop has ended, while the databases are still
@@ -38,6 +42,7 @@ public:
         if (!sBotMgr->BotsEnabled())
             return;
         WorldEncounterDirector::ResetAll();
+        HumanLike::GlobalMemoryLedger().Shutdown();
         sBotMgr->LogoutAllBots();
     }
 
@@ -60,6 +65,7 @@ public:
         WorldBrain::Initialize();
         DangerMap::Initialize();
         WorldEncounterDirector::LoadConfig();
+        HumanLike::GlobalMemoryLedger().Initialize();
 
         if (sConfigMgr->GetOption<bool>("CoaBots.AutoLoginOnStartup", false))
             sBotMgr->QueueAllBotsForAutoLogin();
@@ -69,7 +75,11 @@ public:
 class coa_playerbots_playerscript : public PlayerScript
 {
 public:
-    coa_playerbots_playerscript() : PlayerScript("coa_playerbots_playerscript", { PLAYERHOOK_ON_REWARD_KILL_REWARDER, PLAYERHOOK_ON_LOGOUT, PLAYERHOOK_ON_PLAYER_KILLED_BY_CREATURE, PLAYERHOOK_ON_PLAYER_JUST_DIED }) { }
+    coa_playerbots_playerscript() : PlayerScript("coa_playerbots_playerscript", {
+        PLAYERHOOK_ON_REWARD_KILL_REWARDER, PLAYERHOOK_ON_LOGOUT,
+        PLAYERHOOK_ON_PLAYER_KILLED_BY_CREATURE, PLAYERHOOK_ON_PLAYER_JUST_DIED,
+        PLAYERHOOK_ON_MAP_CHANGED, PLAYERHOOK_ON_PLAYER_ENTER_COMBAT
+    }) { }
 
     void OnPlayerLogout(Player* player) override
     {
@@ -99,12 +109,48 @@ public:
             return;
 
         DangerMap::NoteDeath(player->GetMapId(), player->GetPositionX(), player->GetPositionY());
+        HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
+            HumanLike::MemoryEventType::Death, player->GetMapId(), 0, 1,
+            HumanLike::MemoryImportance::Critical);
         LOG_INFO("module.coa-playerbots", "BotDeath: '{}' (class {}, level {}) died on map {} zone {} at ({:.0f} {:.0f} {:.0f}), underwater {}, attackers {}, in combat {}.",
             player->GetName(), uint32(player->getClass()), uint32(player->GetLevel()), player->GetMapId(), player->GetZoneId(),
             player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(), player->IsUnderWater(), player->getAttackers().size(), player->IsInCombat());
     }
 
-    void OnPlayerRewardKillRewarder(Player* player, KillRewarder* rewarder, bool /*isDungeon*/, float& /*rate*/) override
+    void OnPlayerMapChanged(Player* player) override
+    {
+        if (!player || !BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
+            return;
+
+        Map* map = player->GetMap();
+        if (!map || !(map->IsDungeon() || map->IsRaid()))
+            return;
+
+        HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
+            HumanLike::MemoryEventType::DungeonEntered, map->GetId(), 0, 1,
+            HumanLike::MemoryImportance::Normal);
+    }
+
+    void OnPlayerEnterCombat(Player* player, Unit* enemy) override
+    {
+        if (!player || !enemy || !BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
+            return;
+
+        Map* map = player->GetMap();
+        Creature* creature = enemy->ToCreature();
+        if (!map || !(map->IsDungeon() || map->IsRaid()) || !creature)
+            return;
+
+        CreatureTemplate const* info = creature->GetCreatureTemplate();
+        if (!info || !(info->HasFlagsExtra(CREATURE_FLAG_EXTRA_DUNGEON_BOSS) || info->rank == CREATURE_ELITE_WORLDBOSS))
+            return;
+
+        HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
+            HumanLike::MemoryEventType::BossAttempt, info->Entry, 0, 1,
+            HumanLike::MemoryImportance::High);
+    }
+
+    void OnPlayerRewardKillRewarder(Player* player, KillRewarder* rewarder, bool isDungeon, float& /*rate*/) override
     {
         if (!sBotMgr->BotsEnabled() || !player || !rewarder)
             return;
@@ -139,6 +185,10 @@ public:
             {
                 if (cinfo->HasFlagsExtra(CREATURE_FLAG_EXTRA_DUNGEON_BOSS) || cinfo->rank == CREATURE_ELITE_WORLDBOSS)
                 {
+                    if (BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
+                        HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
+                            HumanLike::MemoryEventType::BossCleared, cinfo->Entry, 0, isDungeon ? 2u : 1u,
+                            HumanLike::MemoryImportance::Critical);
                     Group* group = player->GetGroup();
                     event.bossLeader = group ? group->GetLeaderGUID() : player->GetGUID();
                     event.bossEntry = cinfo->Entry;
