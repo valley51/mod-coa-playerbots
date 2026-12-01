@@ -154,14 +154,18 @@ namespace HumanLike
                 auto& recent = _recent[botGuid];
                 if (result == MemoryPushResult::Inserted)
                     recent.push_back(event);
-                else if (!recent.empty())
+                else
                 {
-                    MemoryEvent& latest = recent.back();
-                    if (latest.type == type && latest.subjectId == subjectId && latest.otherGuid == otherGuid)
+                    auto existing = std::find_if(recent.rbegin(), recent.rend(),
+                        [&](MemoryEvent const& item)
+                        {
+                            return item.type == type && item.subjectId == subjectId && item.otherGuid == otherGuid;
+                        });
+                    if (existing != recent.rend())
                     {
-                        latest.value = event.value;
-                        latest.occurrences = SaturatingAdd(latest.occurrences, event.occurrences);
-                        latest.occurredAtMs = event.occurredAtMs;
+                        existing->value = event.value;
+                        existing->occurrences = SaturatingAdd(existing->occurrences, event.occurrences);
+                        existing->occurredAtMs = event.occurredAtMs;
                     }
                     else
                         recent.push_back(event);
