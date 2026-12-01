@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS `mod_coa_bot_memory_event` (
     `occurred_at_ms` BIGINT UNSIGNED NOT NULL,
     `subject_id` INT UNSIGNED NOT NULL DEFAULT 0,
     `event_value` INT UNSIGNED NOT NULL DEFAULT 1,
+    `occurrences` INT UNSIGNED NOT NULL DEFAULT 1,
     `event_type` TINYINT UNSIGNED NOT NULL,
     `importance` TINYINT UNSIGNED NOT NULL DEFAULT 1,
     PRIMARY KEY (`id`),
