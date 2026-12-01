@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <limits>
 #include <unordered_map>
 #include <vector>
 
@@ -72,16 +73,24 @@ namespace HumanLike
                     return MemoryPushResult::DroppedLowPriority;
                 }
 
-                // High-value events may evict the oldest low-importance event, but never
-                // critical/high events. This is bounded O(total capacity), only on overflow.
-                if (!EvictOldestLow())
+                // First respect the per-bot cap, then the global cap. Never evict a high,
+                // critical or another bot's event merely to bypass this bot's own quota.
+                if (botDepth >= _perBotCapacity && !EvictOldestLow(event.botGuid))
+                {
+                    ++_metrics.rejectedFull;
+                    return MemoryPushResult::Full;
+                }
+                if (_size >= _capacity && !EvictOldestLow())
                 {
                     ++_metrics.rejectedFull;
                     return MemoryPushResult::Full;
                 }
             }
 
-            _byBot[event.botGuid].push_back(event);
+            auto [destination, isNewBot] = _byBot.try_emplace(event.botGuid);
+            if (isNewBot)
+                _roundRobin.push_back(event.botGuid);
+            destination->second.push_back(event);
             ++_size;
             ++_metrics.inserted;
             _metrics.maxDepth = std::max(_metrics.maxDepth, _size);
@@ -159,15 +168,17 @@ namespace HumanLike
         static std::uint32_t SaturatingAdd(std::uint32_t a, std::uint32_t b)
         {
             std::uint64_t const sum = std::uint64_t(a) + std::uint64_t(b);
-            return static_cast<std::uint32_t>(std::min<std::uint64_t>(sum, UINT32_MAX));
+            return static_cast<std::uint32_t>(std::min<std::uint64_t>(sum, std::numeric_limits<std::uint32_t>::max()));
         }
 
-        bool EvictOldestLow()
+        bool EvictOldestLow(std::uint64_t onlyBotGuid = 0)
         {
             std::uint64_t oldestAt = UINT64_MAX;
             std::uint64_t oldestBot = 0;
             for (auto const& [guid, events] : _byBot)
             {
+                if (onlyBotGuid && guid != onlyBotGuid)
+                    continue;
                 for (MemoryEvent const& event : events)
                 {
                     if (event.importance == MemoryImportance::Low && event.occurredAtMs < oldestAt)
