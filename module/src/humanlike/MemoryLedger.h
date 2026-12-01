@@ -195,8 +195,11 @@ namespace HumanLike
                 EnqueueRetentionMaintenance();
             }
 
-            _metrics.queueDepth = _queue.Size();
-            _metrics.pendingTransactions = _pending.size();
+            {
+                std::lock_guard<std::mutex> lock(_memoryMutex);
+                _metrics.queueDepth = _queue.Size();
+                _metrics.pendingTransactions = _pending.size();
+            }
         }
 
         void Shutdown()
