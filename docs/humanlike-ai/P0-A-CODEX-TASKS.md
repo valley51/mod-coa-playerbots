@@ -35,10 +35,12 @@ Acceptance:
 
 **Goal:** Expand the existing profile without duplicating it.
 
-New files:
+New files (after verifying source registration/build wiring):
 - `module/src/humanlike/PersonaProfile.h/.cpp`
 - `module/src/humanlike/PersonaService.h/.cpp`
 - `module/tests/humanlike_persona_tests.cpp`
+
+Important: `BotAI.cpp` already persists `coa.bot_profile` through PlayerSettings, version 1, slots 0–8. This is the canonical legacy profile. Do NOT create `character_bot_persona` or another duplicate profile table. Preserve all existing slot values and load behavior. Verify the target core's PlayerSettings persistence and slot/key limits before appending fields. If version 2 is introduced, use an explicit compatibility adapter and deterministic defaults for only the new fields.
 
 Profile fields:
 - identity: schemaVersion, archetype, deterministic seed;
@@ -49,11 +51,11 @@ Profile fields:
 - all normalized and clamped to documented ranges.
 
 Implementation:
-- Read existing BOT_PROFILE_SETTING slots 0–8 through a legacy adapter.
-- Preserve existing values exactly; map only missing fields using deterministic GUID+seed derivation.
-- Keep current PlayerSettings reader working during a compatibility window.
-- Do not add a second source of truth until schema/migration and rollout behavior are tested.
-- Profile writes are dirty-marked and batched; no per-tick DB writes.
+- Read existing `BOT_PROFILE_SETTING` slots 0–8 through a legacy adapter.
+- Preserve existing values exactly; do not regenerate profiles already at version 1.
+- Verify whether PlayerSettings writes are immediate/persisted by the core; do not assume a separate batched DB writer is needed.
+- Append new slots only if the target core supports them and no other code uses those indexes.
+- Do not add a second source of truth or a persona SQL table.
 - Profile generation is deterministic and stable across restarts.
 
 Acceptance:
@@ -220,16 +222,16 @@ Acceptance:
 - no network call in world thread.
 - feature-off path is identical to existing behavior.
 
-## P0-A7 — SQL persistence, rollout and migration
+## P0-A7 — Relationship persistence, rollout and migration
 
-**Goal:** Persist profile and relationship aggregates safely.
+**Goal:** Persist relationship aggregates safely. Persona remains in the existing `coa.bot_profile` PlayerSettings key; do not create a duplicate persona table.
 
 Implementation:
 - follow actual module character DB migration conventions.
 - Add new migration(s) only; do not edit prior SQL.
 - Add schema version and rollback/backup instructions.
-- Import current PlayerSettings profile deterministically.
-- Use batched writes and bounded worker queue; no blocking shutdown.
+- Leave existing PlayerSettings profile data intact.
+- Use batched writes and bounded worker queue for new relationship/event data; no blocking shutdown.
 - Add read-only/shadow mode first, then write mode behind config.
 - Do not create another database server or modify core-owned character schema.
 
