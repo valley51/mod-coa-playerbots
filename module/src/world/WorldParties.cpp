@@ -1,5 +1,6 @@
 #include "engine/BotDebugLog.h"
 #include "WorldParties.h"
+#include "humanlike/MemoryLedger.h"
 #include "BotAI.h"
 #include "CellImpl.h"
 #include "DatabaseEnv.h"
@@ -104,7 +105,15 @@ namespace
 
         CoolDown(party.leader, now);
         for (ObjectGuid const& member : party.members)
+        {
             CoolDown(member, now);
+            HumanLike::GlobalMemoryLedger().Record(party.leader.GetCounter(),
+                HumanLike::MemoryEventType::PartyDisbanded, party.questId, member.GetCounter(), 1,
+                HumanLike::MemoryImportance::Normal);
+            HumanLike::GlobalMemoryLedger().Record(member.GetCounter(),
+                HumanLike::MemoryEventType::PartyDisbanded, party.questId, party.leader.GetCounter(), 1,
+                HumanLike::MemoryImportance::Normal);
+        }
         if (BrainState* leaderState = FindState(party.leader))
         {
             Count(leaderState->metrics, &WorldMetrics::partiesEnded);
@@ -125,6 +134,12 @@ namespace
     bool DropMember(uint32 id, WorldParty& party, ObjectGuid member, uint32 now)
     {
         CoolDown(member, now);
+        HumanLike::GlobalMemoryLedger().Record(member.GetCounter(),
+            HumanLike::MemoryEventType::PartyDisbanded, party.questId, party.leader.GetCounter(), 1,
+            HumanLike::MemoryImportance::Normal);
+        HumanLike::GlobalMemoryLedger().Record(party.leader.GetCounter(),
+            HumanLike::MemoryEventType::PartyDisbanded, party.questId, member.GetCounter(), 1,
+            HumanLike::MemoryImportance::Normal);
         party.members.erase(std::remove(party.members.begin(), party.members.end(), member), party.members.end());
         party.memberDeadSinceMs.erase(member);
         _partyOf.erase(member);
@@ -366,7 +381,15 @@ namespace WorldParties
 
         _partyOf[party.leader] = id;
         for (ObjectGuid const& member : party.members)
+        {
             _partyOf[member] = id;
+            HumanLike::GlobalMemoryLedger().Record(party.leader.GetCounter(),
+                HumanLike::MemoryEventType::PartyFormed, party.questId, member.GetCounter(), 1,
+                HumanLike::MemoryImportance::High);
+            HumanLike::GlobalMemoryLedger().Record(member.GetCounter(),
+                HumanLike::MemoryEventType::PartyFormed, party.questId, party.leader.GetCounter(), 1,
+                HumanLike::MemoryImportance::High);
+        }
         _parties.emplace(id, std::move(party));
 
         Count(state.metrics, &WorldMetrics::partiesFormed);
