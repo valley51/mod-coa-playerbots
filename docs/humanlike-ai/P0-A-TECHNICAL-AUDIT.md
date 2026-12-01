@@ -86,6 +86,10 @@ No synchronous SQL per tick; no synchronous network/model call; no unbounded per
 
 Added pointer-free `BehaviorContext.h`, pure `BehaviorPolicy.h`, and `humanlike_behavior_policy_tests.cpp`. Policy outputs bounded multipliers for activity preferences, combat style, social initiative and rest preference. It cannot execute actions or bypass existing safety/validation. The MSVC test runner now includes this suite. `WorldPersona` has been extended additively with the derived traits; `BotAI::MakeWorldPersona` fills them through `GetHumanLikePersona`, and `WorldPlanner` now applies risk-tolerance weighting to dangerous elite objectives via `WorldUtility::ScoreObjective`. Combat style and social multipliers remain advisory and are not yet consumed by ActionEvaluator/WorldSocial.
 
+### P0-A3 scheduler implementation status
+
+Added `humanlike/DecisionScheduler.h` and `humanlike_scheduler_tests.cpp`. The scheduler is a bounded, pull-based, pointer-free queue keyed by (bot GUID, work kind), with coalescing, due-time ordering, five low/medium-frequency priority classes, per-priority and global dispatch budgets, cancellation on bot logout, queue-full backpressure and metrics. It deliberately excludes combat/movement/emergency work and stores no callbacks or core object pointers. The MSVC test runner includes the new test. This is currently a pure scheduler component: no BotMgr runtime dispatch hook or production work producer is connected yet, and no full compile/test or load test is claimed.
+
 ## 5. Target incremental architecture
 
 Add a new namespace and directory: `module/src/humanlike/`. It is a policy layer, not a second BotAI.
