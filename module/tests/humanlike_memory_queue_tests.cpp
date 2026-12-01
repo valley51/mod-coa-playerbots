@@ -19,6 +19,11 @@ int main()
     assert(queue.Push(duplicate) == MemoryPushResult::Coalesced);
     assert(queue.Size() == 1);
     assert(queue.Metrics().coalesced == 1);
+    auto merged = queue.Drain(1);
+    assert(merged.size() == 1);
+    assert(merged.front().value == 2); // payload keeps the latest value, not a sum
+    assert(merged.front().occurrences == 2); // occurrence count is tracked separately
+    assert(queue.Push(a) == MemoryPushResult::Inserted);
 
     MemoryEvent b = a;
     b.botGuid = 2; b.type = MemoryEventType::PlayerHelped; b.otherGuid = 900;
