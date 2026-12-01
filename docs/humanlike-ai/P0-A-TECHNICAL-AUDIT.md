@@ -102,6 +102,21 @@ This is a first low-priority runtime integration, not a complete scheduler migra
 
 Added `humanlike/MemoryEvent.h`, `humanlike/MemoryEventQueue.h`, and `humanlike_memory_queue_tests.cpp`. The queue provides compact pointer-free typed events, per-bot and global capacity limits, duplicate coalescing, round-robin draining across bots, low-priority dropping, eviction of oldest low-priority events for higher-importance arrivals, strict preservation of High/Critical events, and per-bot cleanup. The test was compiled with g++ C++20 and `-Wall -Wextra -Werror` in the implementation environment and passed. The test is added to the MSVC test runner. Event producers, durable storage and background consumer are intentionally not connected yet; do not emit events into a queue with no consumer.
 
+### P0-A4-B implementation status
+
+The first durable memory ledger is implemented additively:
+- `MemoryEventQueue` is mutex-protected for map-thread producers, globally/per-bot bounded, and coalesces event occurrences separately from payload values.
+- `MemoryLedger` maintains a 32-event per-bot short-term cache and a long-term aggregate cache.
+- Startup-only bounded SELECTs restore recent event history and summary aggregates.
+- World-thread `Update` drains 128 events per batch and enqueues `CharacterDatabase.AsyncCommitTransaction`; completion callbacks are polled without blocking the world tick.
+- Failed batches retry up to five times; shutdown drains and waits at most three seconds for asynchronous commits.
+- Retention defaults: event details 30 days, summaries 365 days; hourly cleanup is queued asynchronously.
+- Event producers are connected in WorldBrain, WorldSocial, WorldParties, WorldEncounterDirector and BotWorldScript PlayerScript hooks.
+- SQL migration: `dist/sql/2026_12_02_01_humanlike_memory_ledger.sql`.
+- Memory persistence is opt-in (`CoaBots.HumanLike.Memory.Enable=0` by default) until the migration is applied.
+
+No synchronous DB write is added to a world tick. Startup reads are synchronous and happen once during OnStartup. Full CoA build, migration execution, restart/outage tests and population soak remain pending.
+
 ## 5. Target incremental architecture
 
 Add a new namespace and directory: `module/src/humanlike/`. It is a policy layer, not a second BotAI.
