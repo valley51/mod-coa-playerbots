@@ -17,7 +17,8 @@ Implemented on `feature/humanlike-ai-p0-a` as an additive milestone. Runtime cap
 | DungeonEntered | `PlayerScript::OnPlayerMapChanged` | dungeon/raid map ID |
 | BossAttempt | `PlayerScript::OnPlayerEnterCombat` | boss creature entry |
 | BossCleared | `PlayerScript::OnPlayerRewardKillRewarder` | boss entry, dungeon flag |
-| Resurrected | `WorldSocial::TryResurrect` | recipient GUID |
+| ResurrectionAttempted | `WorldSocial::TryResurrect` | target GUID after the cast is accepted |
+| Resurrected | `PlayerScript::OnPlayerResurrect` | completed revive of this bot |
 | PlayerWasHelped | `WorldSocial` / `PlayerScript::OnPlayerResurrect` | helper GUID when known, otherwise 0 |
 | PlayerHelped | `WorldSocial::TryAssist` | helped player GUID, attacker entry |
 | PlayerWasHelped | `WorldSocial` | helper GUID (only when recipient is also a bot) |
