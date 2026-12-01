@@ -52,6 +52,8 @@ No existing source, SQL, config, test, workflow, or documentation file is to be 
 
 ### A. Persona foundation already persists in PlayerSettings — no duplicate persona table
 
+P0-A1 has now added an isolated, header-only adapter DTO at `module/src/humanlike/PersonaProfile.h` and a standalone test at `module/tests/humanlike_persona_tests.cpp`. The adapter reads v1 slots into an in-memory schema-v2 profile, preserves all legacy trait values, derives only new traits deterministically from the existing seed, and does not write PlayerSettings or SQL. The standalone test was compiled with g++ C++20, `-Wall -Wextra -Werror`, and passed. This is a pure adapter milestone, not yet wired into BotAI or the runtime.
+
 Source inspection confirms `BotAI.cpp` uses `BOT_PROFILE_SETTING = "coa.bot_profile"`, `PROFILE_VERSION = 1`, and PlayerSettings slots 0–8 for version, archetype, questing, gathering, fishing, grinding, patience, sociability and seed. `SavePersonality`, `EnsurePersonality` and `MakeWorldPersona` are the current persistence/load/adapter path. This supersedes the initial proposal for `character_bot_persona`: do not create that table in P0-A1. Preserve slots 0–8 exactly; inspect the actual core PlayerSettings key/value limits and persistence implementation before appending versioned fields. A separate persona table requires a demonstrated technical need and explicit review. New missing traits include combat proficiency, risk tolerance, social initiative, economic style, preferred hubs, role identity and controlled trait evolution.
 
 ### B. State ownership is distributed
