@@ -15,6 +15,7 @@
 #include "Log.h"
 #include "Group.h"
 #include "Player.h"
+#include "QuestDef.h"
 #include "PlayerScript.h"
 #include "ScriptMgr.h"
 #include "WorldScript.h"
@@ -78,7 +79,9 @@ public:
     coa_playerbots_playerscript() : PlayerScript("coa_playerbots_playerscript", {
         PLAYERHOOK_ON_REWARD_KILL_REWARDER, PLAYERHOOK_ON_LOGOUT,
         PLAYERHOOK_ON_PLAYER_KILLED_BY_CREATURE, PLAYERHOOK_ON_PLAYER_JUST_DIED,
-        PLAYERHOOK_ON_MAP_CHANGED, PLAYERHOOK_ON_PLAYER_ENTER_COMBAT
+        PLAYERHOOK_ON_MAP_CHANGED, PLAYERHOOK_ON_PLAYER_ENTER_COMBAT,
+        PLAYERHOOK_ON_PLAYER_QUEST_ACCEPT, PLAYERHOOK_ON_REWARD_KILL_REWARDER,
+        PLAYERHOOK_ON_PLAYER_COMPLETE_QUEST
     }) { }
 
     void OnPlayerLogout(Player* player) override
@@ -115,6 +118,24 @@ public:
         LOG_INFO("module.coa-playerbots", "BotDeath: '{}' (class {}, level {}) died on map {} zone {} at ({:.0f} {:.0f} {:.0f}), underwater {}, attackers {}, in combat {}.",
             player->GetName(), uint32(player->getClass()), uint32(player->GetLevel()), player->GetMapId(), player->GetZoneId(),
             player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(), player->IsUnderWater(), player->getAttackers().size(), player->IsInCombat());
+    }
+
+    void OnPlayerQuestAccept(Player* player, Quest const* quest) override
+    {
+        if (!player || !quest || !BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
+            return;
+        HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
+            HumanLike::MemoryEventType::QuestAccepted, quest->GetQuestId(), 0, 1,
+            HumanLike::MemoryImportance::Normal);
+    }
+
+    void OnPlayerCompleteQuest(Player* player, Quest const* quest) override
+    {
+        if (!player || !quest || !BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
+            return;
+        HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
+            HumanLike::MemoryEventType::QuestCompleted, quest->GetQuestId(), 0, 1,
+            HumanLike::MemoryImportance::High);
     }
 
     void OnPlayerMapChanged(Player* player) override
