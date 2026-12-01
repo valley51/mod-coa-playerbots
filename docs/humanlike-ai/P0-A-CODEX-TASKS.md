@@ -64,6 +64,14 @@ Acceptance:
 - Different seeds yield a diverse distribution without invalid values.
 - Unit tests cover old profile version, missing setting, out-of-range setting, migration repeat and restart determinism.
 
+### P0-A1 implementation status
+
+The additive DTO and standalone test now exist at `module/src/humanlike/PersonaProfile.h` and `module/tests/humanlike_persona_tests.cpp`. The test command is:
+
+`g++ -std=c++20 -O2 -Wall -Wextra -Werror -I module/src module/tests/humanlike_persona_tests.cpp -o /tmp/humanlike_persona_tests && /tmp/humanlike_persona_tests`
+
+The pure test passed in the implementation environment. Runtime integration into `BotAI.cpp`, PlayerSettings slot extension, CMake/module registration and full CoA build remain pending. Do not mark P0-A1 complete until those steps are performed and tested against the actual CoA checkout.
+
 ## P0-A2 — BehaviorContext and pure BehaviorPolicy
 
 **Goal:** Personality influences decisions without taking ownership of actions.
