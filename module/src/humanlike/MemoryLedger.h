@@ -77,8 +77,8 @@ namespace HumanLike
     class MemoryLedger
     {
         static constexpr std::size_t RECENT_PER_BOT = 32;
-        static constexpr std::size_t LOAD_RECENT_LIMIT = 8192;
-        static constexpr std::size_t LOAD_SUMMARY_LIMIT = 65536;
+        static constexpr std::size_t LOAD_RECENT_LIMIT = 163840;
+        static constexpr std::size_t LOAD_SUMMARY_LIMIT = 262144;
         static constexpr std::size_t BATCH_SIZE = 128;
         static constexpr std::size_t MAX_PENDING_TRANSACTIONS = 4;
         static constexpr std::uint8_t MAX_RETRIES = 5;
@@ -193,7 +193,7 @@ namespace HumanLike
                 FlushOneBatch();
             }
 
-            if (_maintenanceAgeMs >= 60 * MINUTE * IN_MILLISECONDS)
+            if (_maintenanceAgeMs >= 60u * 60u * IN_MILLISECONDS)
             {
                 _maintenanceAgeMs = 0;
                 EnqueueRetentionMaintenance();
@@ -281,7 +281,7 @@ namespace HumanLike
             QueryResult result = CharacterDatabase.Query(Acore::StringFormat(
                 "SELECT bot_guid, other_guid, occurred_at_ms, subject_id, event_value, occurrences, event_type, importance "
                 "FROM mod_coa_bot_memory_event WHERE occurred_at_ms >= {} "
-                "ORDER BY id DESC LIMIT {}",
+                "ORDER BY occurred_at_ms DESC, id DESC LIMIT {}",
                 NowUnixMs() - std::uint64_t(_eventRetentionDays) * 24ULL * 60ULL * 60ULL * 1000ULL,
                 LOAD_RECENT_LIMIT));
             if (!result)
