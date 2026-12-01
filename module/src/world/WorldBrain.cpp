@@ -241,7 +241,7 @@ namespace
             Count(state.metrics, &WorldMetrics::tasksCompleted);
             if (task.type == WorldTaskType::QuestObjective)
                 HumanLike::GlobalMemoryLedger().Record(bot->GetGUID().GetCounter(),
-                    HumanLike::MemoryEventType::QuestCompleted, task.quest.questId, 0,
+                    HumanLike::MemoryEventType::TaskCompleted, task.quest.questId, 0,
                     (now - task.startedMs) / IN_MILLISECONDS, HumanLike::MemoryImportance::High);
             LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()), "Bot '{}' TaskCompleted {} #{} (quest {}) after {}s.", bot->GetName(),
                 WorldTaskTypeName(task.type), task.id, task.quest.questId, (now - task.startedMs) / IN_MILLISECONDS);
@@ -256,7 +256,7 @@ namespace
             FailureReason reason = task.quest.lastFailure;
             if (task.type == WorldTaskType::QuestObjective)
                 HumanLike::GlobalMemoryLedger().Record(bot->GetGUID().GetCounter(),
-                    HumanLike::MemoryEventType::QuestFailed, task.quest.questId, 0,
+                    HumanLike::MemoryEventType::TaskFailed, task.quest.questId, 0,
                     uint32(reason), HumanLike::MemoryImportance::Normal);
             LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()), "Bot '{}' TaskFailed {} #{} (quest {}, phase {}): {}.", bot->GetName(),
                 WorldTaskTypeName(task.type), task.id, task.quest.questId, TaskPhaseName(task.phase), FailureReasonName(reason));
@@ -341,7 +341,7 @@ namespace
         Count(state.metrics, &WorldMetrics::tasksStarted);
         if (t.type == WorldTaskType::QuestObjective)
             HumanLike::GlobalMemoryLedger().Record(bot->GetGUID().GetCounter(),
-                HumanLike::MemoryEventType::QuestStarted, t.quest.questId, 0,
+                HumanLike::MemoryEventType::TaskStarted, t.quest.questId, 0,
                 t.quest.objectiveIndex, HumanLike::MemoryImportance::Normal);
 
         float dist = std::hypot(bot->GetPositionX() - t.x, bot->GetPositionY() - t.y);
