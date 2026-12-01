@@ -1,0 +1,58 @@
+name: HumanLike AI regression tests
+
+on:
+  push:
+    branches:
+      - feature/humanlike-ai-p0-a
+  pull_request:
+    branches:
+      - feature/humanlike-ai-p0-a
+
+permissions:
+  contents: read
+
+jobs:
+  pure-cpp-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure compiler
+        run: |
+          g++ --version
+          python3 --version
+
+      - name: Run HumanLike standalone tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_DIR="$(mktemp -d)"
+          trap 'rm -rf "$BUILD_DIR"' EXIT
+          for test in \
+            humanlike_persona_tests \
+            humanlike_behavior_policy_tests \
+            humanlike_scheduler_tests \
+            humanlike_adaptive_budget_tests \
+            humanlike_memory_queue_tests
+          do
+            echo "== $test =="
+            g++ -std=c++20 -O2 -Wall -Wextra -Werror \
+              -I module/src \
+              "module/tests/$test.cpp" \
+              -o "$BUILD_DIR/$test"
+            "$BUILD_DIR/$test"
+          done
+
+      - name: Run open-world pure logic regression tests
+        run: |
+          g++ -std=c++20 -O1 -Wall -Wextra \
+            -I module/tests/stub -I module/src/world -I module/src \
+            module/tests/world_logic_tests.cpp \
+            -o /tmp/world_logic_tests
+          /tmp/world_logic_tests
+
+      - name: Run Python report regression tests
+        run: |
+          python3 -B module/tests/test_training_reports.py
+          python3 -B module/tests/test_ci_compare.py
