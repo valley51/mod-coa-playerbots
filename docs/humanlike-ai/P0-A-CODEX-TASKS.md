@@ -53,14 +53,16 @@ Profile fields:
 Implementation:
 - Read existing `BOT_PROFILE_SETTING` slots 0–8 through a legacy adapter.
 - Preserve existing values exactly; do not regenerate profiles already at version 1.
-- Verify whether PlayerSettings writes are immediate/persisted by the core; do not assume a separate batched DB writer is needed.
-- Append new slots only if the target core supports them and no other code uses those indexes.
+- Core source shows PlayerSettings are held in a dynamic vector and saved/loaded through `character_settings`; `UpdatePlayerSetting` only changes the in-memory vector and normal character save serializes it.
+- CRITICAL: `coa.bot_profile` is not a `core.*` source. Core load/save skips non-core sources when `CONFIG_PLAYER_SETTINGS_ENABLED` is false. Verify the effective production setting and add a test for both enabled/disabled behavior before claiming durable persona persistence.
+- Append new slots only after verifying no existing code uses those indexes. The API vector is dynamically resized; do not invent a fixed slot limit.
 - Do not add a second source of truth or a persona SQL table.
 - Profile generation is deterministic and stable across restarts.
 
 Acceptance:
 - Existing bot profile produces identical legacy trait values.
-- New fields are stable for the same GUID/schema version.
+- New fields are stable for the same persisted seed/schema version.
+- Effective PlayerSettings.Enabled behavior is verified against the live config; persistence is not claimed when disabled.
 - Different seeds yield a diverse distribution without invalid values.
 - Unit tests cover old profile version, missing setting, out-of-range setting, migration repeat and restart determinism.
 
