@@ -65,6 +65,23 @@ int main()
     assert(small.Schedule(0, WorkKind::SocialCheck, WorkPriority::Social, 0) == ScheduleResult::InvalidBot);
     assert(small.Metrics().rejectedInvalid == 1);
 
+    // A due job can be marked ready and consumed only once by the BotAI cadence.
+    DecisionScheduler readyLifecycle(4);
+    assert(readyLifecycle.Schedule(88, WorkKind::AmbientActivity, WorkPriority::AmbientLife, 0) == ScheduleResult::Inserted);
+    auto readyJobs = readyLifecycle.TakeDue(0, budget);
+    assert(readyJobs.size() == 1);
+    readyLifecycle.MarkReady(readyJobs.front());
+    assert(readyLifecycle.IsReady(88, WorkKind::AmbientActivity));
+    assert(readyLifecycle.ConsumeReady(88, WorkKind::AmbientActivity));
+    assert(!readyLifecycle.ConsumeReady(88, WorkKind::AmbientActivity));
+    assert(readyLifecycle.Schedule(88, WorkKind::AmbientActivity, WorkPriority::AmbientLife, 100) == ScheduleResult::Inserted);
+    auto staleJobs = readyLifecycle.TakeDue(100, budget);
+    assert(staleJobs.size() == 1);
+    readyLifecycle.MarkReady(staleJobs.front());
+    readyLifecycle.CancelBot(88);
+    assert(!readyLifecycle.IsReady(88, WorkKind::AmbientActivity));
+    assert(readyLifecycle.Empty());
+
     // Different work kinds for the same bot are independent coalescing keys.
     DecisionScheduler independent(4);
     assert(independent.Schedule(77, WorkKind::SocialCheck, WorkPriority::Social, 10) == ScheduleResult::Inserted);
