@@ -29,6 +29,7 @@
 
 #include "BotAI.h"
 #include "humanlike/PersonaProfile.h"
+#include "humanlike/DecisionScheduler.h"
 #include "BotSpecStats.h"
 #include "AscensionCollectibleSpellData.h"
 #include "BotClassRotations.h"
@@ -3857,7 +3858,7 @@ WorldPersona MakeWorldPersona(Player* bot, BotAIState& state)
 // Before the brain existed, SoloIntent's scan order, the quest scans, the long-distance quest walk,
 // the grind anchor and the ambient errands each decided on their own to move the bot; now exactly
 // one of them runs per tick, the one the brain chose.
-void UpdateSoloWorld(Player* bot, uint32 diff, BotAIState& state)
+void UpdateSoloWorld(Player* bot, uint32 diff, BotAIState& state, bool allowNewAmbientWork)
 {
     // Active guild gather order: travel to target area and gather the requested resource
     BotMgr::GuildGatherOrder const* gatherOrder = sBotMgr->GetGuildGatherOrder(bot->GetGUID());
@@ -3997,7 +3998,7 @@ void UpdateSoloWorld(Player* bot, uint32 diff, BotAIState& state)
             return;
         }
 
-        AmbientTick ambient = BotWorldBehavior::UpdateBeforeSolo(bot, ambientProfile);
+        AmbientTick ambient = BotWorldBehavior::UpdateBeforeSolo(bot, ambientProfile, allowNewAmbientWork);
         if (ambient == AmbientTick::Busy)
         {
             WorldBrain::NotifyAmbientBusy(bot);
@@ -4038,7 +4039,7 @@ void UpdateSoloWorld(Player* bot, uint32 diff, BotAIState& state)
 
     // Cosmetic errands (town services, wandering, a trip to a gathering or grinding area) only
     // start when the chosen activity found nothing to do.
-    BotWorldBehavior::UpdateAfterSolo(bot, ambientProfile, started);
+    BotWorldBehavior::UpdateAfterSolo(bot, ambientProfile, started, allowNewAmbientWork);
 }
 
 // combatRole drives movement/positioning/taunt-eligibility behavior; profileRole is what's
@@ -4246,7 +4247,7 @@ void UpdateOffensive(Player* bot, uint32 diff, BotRole combatRole, BotRole profi
                     state.gatherWalkTargetGuid = ObjectGuid::Empty;
                     state.fishingBobberGuid = ObjectGuid::Empty;
                     state.fishingCastInProgress = false;
-                    UpdateSoloWorld(bot, diff, state);
+                    UpdateSoloWorld(bot, diff, state, allowNewAmbientWork);
                 }
                 // An in-flight gathering or fishing action finishes before anything else is
                 // decided; everything else goes through the open-world layer (UpdateSoloWorld).
@@ -5413,7 +5414,7 @@ std::string DebugState(Player* bot)
     return out;
 }
 
-void Update(Player* bot, uint32 diff)
+void Update(Player* bot, uint32 diff, bool allowNewAmbientWork)
 {
     if (!bot || !bot->IsInWorld())
         return;
@@ -5577,6 +5578,7 @@ void LoadGatherLootData()
 void Forget(ObjectGuid botGuid)
 {
     states.erase(botGuid);
+    HumanLike::GlobalDecisionScheduler().CancelBot(botGuid.GetCounter());
     BotAI::ForgetRotationState(botGuid);
     SpellResolver::Invalidate(botGuid);
     ActionEvaluator::ClearThrottles(botGuid);
