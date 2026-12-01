@@ -162,6 +162,16 @@ Scheduler behavior: bounded capacity, (bot GUID, work kind) coalescing, due-time
 
 **Still not complete:** social, relationship persistence, memory compaction and model tasks are not connected. Combat, emergency healing, movement safety and active tasks are intentionally not scheduled here. Full CoA build, MSVC suite and load tests remain pending.
 
+### P0-A3-C implementation status
+
+Added:
+- `module/src/humanlike/AdaptiveBudget.h` — bounded EWMA-based adaptive budget controller.
+- `module/tests/humanlike_adaptive_budget_tests.cpp` — overload, gradual recovery, no-backlog and config-clamp tests.
+- `BotMgr.cpp` now measures the BotAI loop duration and applies adaptive low-priority ambient dispatch budgets.
+- Optional periodic metrics log and configuration settings in `mod_coa_playerbots.conf.dist`.
+
+The standalone adaptive controller test was compiled and passed with g++ C++20 (`-Wall -Wextra -Werror`). The measurement includes the entire existing BotAI loop, not isolated ambient CPU time, intentionally making the controller conservative. Only AmbientLife work is throttled; combat cadence is unchanged. Live server p50/p95/p99, world-thread profiling and 1,000+ soak remain pending.
+
 ## P0-A4 — Typed event queue and bounded memory contracts
 
 **Goal:** Capture meaningful experiences, not every tick.
