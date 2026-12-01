@@ -77,8 +77,8 @@ struct ObjectiveUtilityInput
     uint32 failureStrikes = 0;
     bool dangerous = false;
     float questingTrait = 50.0f;      // personality, 0-100
-    float riskTolerance = 50.0f;      // personality, 0-100; lower values avoid dangerous objectives
     float jitter = 0.0f;              // 0-1
+    float riskTolerance = 50.0f;      // personality, 0-100; appended to preserve aggregate initializers
 };
 
 struct ClusterScoreInput
