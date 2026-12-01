@@ -13,6 +13,8 @@ namespace HumanLike
         DungeonEntered,
         BossAttempt,
         BossCleared,
+        EncounterStarted,
+        EncounterResolved,
         PartyFormed,
         PartyDisbanded,
         PlayerHelped,
