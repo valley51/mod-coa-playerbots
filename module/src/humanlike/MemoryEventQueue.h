@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <deque>
 #include <limits>
+#include <mutex>
 #include <unordered_map>
 #include <vector>
 
@@ -43,6 +44,7 @@ namespace HumanLike
 
         MemoryPushResult Push(MemoryEvent const& event)
         {
+            std::lock_guard<std::mutex> lock(_mutex);
             if (!event.botGuid)
                 return MemoryPushResult::InvalidBot;
 
@@ -99,6 +101,7 @@ namespace HumanLike
 
         std::vector<MemoryEvent> Drain(std::size_t limit)
         {
+            std::lock_guard<std::mutex> lock(_mutex);
             std::vector<MemoryEvent> result;
             if (!limit || !_size)
                 return result;
@@ -136,6 +139,7 @@ namespace HumanLike
 
         void ForgetBot(std::uint64_t botGuid)
         {
+            std::lock_guard<std::mutex> lock(_mutex);
             auto found = _byBot.find(botGuid);
             if (found != _byBot.end())
             {
@@ -153,16 +157,25 @@ namespace HumanLike
 
         void Clear()
         {
+            std::lock_guard<std::mutex> lock(_mutex);
             _byBot.clear();
             _roundRobin.clear();
             _roundRobinCursor = 0;
             _size = 0;
         }
 
-        std::size_t Size() const { return _size; }
+        std::size_t Size() const
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            return _size;
+        }
         std::size_t Capacity() const { return _capacity; }
         std::size_t PerBotCapacity() const { return _perBotCapacity; }
-        MemoryQueueMetrics const& Metrics() const { return _metrics; }
+        MemoryQueueMetrics Metrics() const
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            return _metrics;
+        }
 
     private:
         static std::uint32_t SaturatingAdd(std::uint32_t a, std::uint32_t b)
@@ -228,6 +241,7 @@ namespace HumanLike
                 _roundRobinCursor = 0;
         }
 
+        mutable std::mutex _mutex;
         std::size_t _capacity;
         std::size_t _perBotCapacity;
         std::size_t _size = 0;
