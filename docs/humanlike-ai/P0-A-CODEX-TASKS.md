@@ -158,7 +158,9 @@ Added:
 
 Scheduler behavior: bounded capacity, (bot GUID, work kind) coalescing, due-time ordering, per-priority caps, global cap, rotating priority start, cancellation by bot, invalid identity rejection and queue-full rejection without evicting existing jobs. The scheduler returns plain job DTOs; the world-thread consumer must revalidate session/current state before acting. No callbacks, Player pointers, SQL or model calls are stored.
 
-**Not yet complete:** the scheduler is not yet connected to BotMgr or any production producer/consumer. Do not route existing combat cadence through it. Next integration must be additive and low-risk, beginning with low-priority ambient/maintenance jobs only. Full build and scheduler test execution remain pending.
+**Runtime integration status:** `BotMgr::Update` now schedules ambient-life work per bot and drains a bounded budget once per world tick. `BotAI::Update` consumes a ready token only when that bot reaches its existing AI cadence. `BotWorldBehavior` continues existing active errands every normal update but gates new ambient discovery/errand starts. `BotAI::Forget` cancels pending/ready scheduler state. Defaults are 3000ms per bot and 64 due jobs per world tick, configurable through `CoaBots.HumanLike.*`.
+
+**Still not complete:** social, relationship persistence, memory compaction and model tasks are not connected. Combat, emergency healing, movement safety and active tasks are intentionally not scheduled here. Full CoA build, MSVC suite and load tests remain pending.
 
 ## P0-A4 — Typed event queue and bounded memory contracts
 
