@@ -80,7 +80,8 @@ public:
         PLAYERHOOK_ON_REWARD_KILL_REWARDER, PLAYERHOOK_ON_LOGOUT,
         PLAYERHOOK_ON_PLAYER_KILLED_BY_CREATURE, PLAYERHOOK_ON_PLAYER_JUST_DIED,
         PLAYERHOOK_ON_MAP_CHANGED, PLAYERHOOK_ON_PLAYER_ENTER_COMBAT,
-        PLAYERHOOK_ON_PLAYER_QUEST_ACCEPT, PLAYERHOOK_ON_PLAYER_COMPLETE_QUEST
+        PLAYERHOOK_ON_PLAYER_QUEST_ACCEPT, PLAYERHOOK_ON_PLAYER_COMPLETE_QUEST,
+        PLAYERHOOK_ON_PLAYER_RESURRECT
     }) { }
 
     void OnPlayerLogout(Player* player) override
@@ -134,6 +135,15 @@ public:
             return;
         HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
             HumanLike::MemoryEventType::QuestCompleted, quest->GetQuestId(), 0, 1,
+            HumanLike::MemoryImportance::High);
+    }
+
+    void OnPlayerResurrect(Player* player, float /*restorePercent*/, bool& /*applySickness*/) override
+    {
+        if (!player || !BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
+            return;
+        HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
+            HumanLike::MemoryEventType::PlayerWasHelped, 0, 0, 1,
             HumanLike::MemoryImportance::High);
     }
 
