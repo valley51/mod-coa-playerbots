@@ -1,0 +1,290 @@
+# HumanLike AI P0-A — Codex Execution Plan
+
+**Branch:** `feature/humanlike-ai-p0-a`  
+**Base:** `master` at `bd5bfd4c77ec3c56b6199cb73957158bace00c90`  
+**Mode:** additive-only; no overwrite, no merge, no deployment.
+
+## Global instructions for Codex
+
+1. Work only on `feature/humanlike-ai-p0-a`.
+2. Before each change, inspect the current checkout, `git status`, branch and HEAD. If the checkout is not on the specified branch or is dirty, stop and report; do not reset, stash, clean, checkout another branch or overwrite user work.
+3. Read `AGENTS.md`, `docs/architecture.md`, `docs/capabilities.md`, `module/README.md`, `module/conf/mod_coa_playerbots.conf.dist`, and relevant source before coding.
+4. Keep existing APIs and behavior compatible. Add new files and narrow integration points. Never replace an existing source/config/SQL/test file wholesale.
+5. Do not change AzerothCore/CoA core files in P0-A unless a proven missing hook is documented and separately approved. The HumanLike layer should work as a module-level extension first.
+6. No synchronous SQL, HTTP, local-model inference, GPT or Claude calls from world/map/BotAI/WorldBrain threads.
+7. Do not add random actions that bypass ActionEvaluator, target validation, BotMovement ownership, WorldSocial safety or economy guardrails.
+8. Build and test after each task. Report exact commands, test results, changed files and remaining risks. Never claim tests were run if they were not.
+
+## P0-A0 — Baseline and source inventory
+
+**Goal:** Capture a reproducible baseline before implementation.
+
+Tasks:
+- Record branch, HEAD SHA, dirty status, CoA core commit/version, compiler, CMake options, MySQL/MariaDB version and build configuration.
+- Locate module CMake source registration and SQL migration conventions from the real checkout; do not assume paths.
+- Run current module unit tests, Python tests and available CoA build.
+- Record baseline world-thread tick p50/p95/p99 and module BotMgr/BotAI timing at 100/300 bots where the server is available.
+- Inventory PlayerSettings profile keys 0–8 and their version constant; document exact defaults and migration behavior.
+- Add a new `docs/humanlike-ai/P0-A0-BASELINE.md`; do not edit existing docs.
+
+Acceptance:
+- Baseline is reproducible and identifies tests unavailable due to environment.
+- No runtime source changes.
+
+## P0-A1 — Versioned PersonaProfile and legacy adapter
+
+**Goal:** Expand the existing profile without duplicating it.
+
+New files:
+- `module/src/humanlike/PersonaProfile.h/.cpp`
+- `module/src/humanlike/PersonaService.h/.cpp`
+- `module/tests/humanlike_persona_tests.cpp`
+
+Profile fields:
+- identity: schemaVersion, archetype, deterministic seed;
+- activity traits: questing, gathering, fishing, grinding, exploring, crafting, economy, social;
+- combat traits: proficiency tier, aggression, caution, resource conservation, interrupt discipline, formation discipline;
+- social traits: sociability, initiative, trust propensity, group preference;
+- life traits: patience, session preference, hub preference, rest tendency;
+- all normalized and clamped to documented ranges.
+
+Implementation:
+- Read existing BOT_PROFILE_SETTING slots 0–8 through a legacy adapter.
+- Preserve existing values exactly; map only missing fields using deterministic GUID+seed derivation.
+- Keep current PlayerSettings reader working during a compatibility window.
+- Do not add a second source of truth until schema/migration and rollout behavior are tested.
+- Profile writes are dirty-marked and batched; no per-tick DB writes.
+- Profile generation is deterministic and stable across restarts.
+
+Acceptance:
+- Existing bot profile produces identical legacy trait values.
+- New fields are stable for the same GUID/schema version.
+- Different seeds yield a diverse distribution without invalid values.
+- Unit tests cover old profile version, missing setting, out-of-range setting, migration repeat and restart determinism.
+
+## P0-A2 — BehaviorContext and pure BehaviorPolicy
+
+**Goal:** Personality influences decisions without taking ownership of actions.
+
+New files:
+- `module/src/humanlike/BehaviorContext.h`
+- `module/src/humanlike/BehaviorPolicy.h/.cpp`
+- `module/tests/humanlike_policy_tests.cpp`
+
+BehaviorContext must be an immutable value snapshot; do not retain Player*, Unit*, Map*, Group* or other core pointers beyond the synchronous call.
+
+Policy outputs:
+- bounded utility modifiers for existing WorldPlanner/WorldUtility;
+- bounded combat style modifiers for ActionEvaluator/SpecStrategy;
+- social initiative score;
+- economy/activity preference;
+- preferred rest/session intent.
+
+Rules:
+- modifiers are bounded and explainable;
+- safety and action validity remain in existing systems;
+- no policy can issue movement, spell, trade, loot, group or guild actions;
+- deterministic seed and context produce reproducible results;
+- personality must not make every action suboptimal; skill tier affects error distribution within safe constraints, not validity.
+
+Acceptance:
+- Pure tests cover bounds, deterministic results, trait influence, no-op neutral profile and conflict resolution.
+- Existing baseline behavior remains unchanged when HumanLike is disabled.
+
+## P0-A3 — Staggered DecisionScheduler and budgets
+
+**Goal:** Add no new full-population per-frame work.
+
+New files:
+- `module/src/humanlike/DecisionScheduler.h/.cpp`
+- `module/src/humanlike/HumanLikeConfig.h/.cpp`
+- `module/src/humanlike/HumanLikeMetrics.h`
+- `module/tests/humanlike_scheduler_tests.cpp`
+
+Requirements:
+- due-time buckets or equivalent bounded scheduler; deterministic per-bot jitter;
+- global work budget per world tick and per-work-class budgets;
+- priorities: combat safety never scheduled here; active task/social; idle/life; persistence/decay; model work;
+- queue age/depth metrics, coalescing and backpressure;
+- fairness: low-priority bots cannot starve indefinitely;
+- safe cancellation on logout/despawn;
+- no global lock held while invoking core API or DB;
+- scheduler integration through existing BotMgr/WorldBrain cadence, not a second loop.
+
+Acceptance:
+- 1,000 simulated bot states do not cause all decisions to fire on one tick.
+- Work per tick is capped and measured.
+- Queue-full policy is tested; combat remains unaffected.
+- Compare module tick overhead against P0-A0 baseline.
+
+## P0-A4 — Typed event queue and bounded memory contracts
+
+**Goal:** Capture meaningful experiences, not every tick.
+
+New files:
+- `module/src/humanlike/MemoryEvent.h`
+- `module/src/humanlike/MemoryEventQueue.h/.cpp`
+- `module/src/humanlike/MemoryPolicy.h/.cpp`
+- `module/tests/humanlike_memory_tests.cpp`
+
+Initial event vocabulary:
+- quest/task started/completed/failed;
+- dungeon entered/boss attempt/boss cleared/wipe;
+- player interaction, party formed/disbanded;
+- assist/resurrection received or given;
+- trade/economy milestone;
+- death, retreat, stuck recovery;
+- dialogue interaction.
+
+Rules:
+- dedupe repetitive events and aggregate counters;
+- queue is bounded with priority and coalescing;
+- keep short-term hot memory in memory;
+- persist only meaningful events/aggregates;
+- retention and compaction are mandatory;
+- never perform DB work from event producers.
+
+Acceptance:
+- Event queue is bounded and deterministic under overflow.
+- Duplicate events coalesce.
+- Event processing survives restart through persistence integration later.
+- No synchronous DB work on producers.
+
+## P0-A5 — Persistent relationship store contract
+
+**Goal:** Add the durable relationship graph without changing existing group mechanics.
+
+New files:
+- `module/src/humanlike/RelationshipStore.h/.cpp`
+- `module/src/humanlike/RelationshipPolicy.h/.cpp`
+- `module/tests/humanlike_relationship_tests.cpp`
+
+Relationship data:
+- directed bot->other GUID pair;
+- relation type and bounded affinity/trust/conflict scores;
+- interaction counts, positive/negative event counts and last interaction;
+- optional guild/party context.
+
+Rules:
+- actual shared play events update relations; proximity alone does not;
+- relation scores decay slowly in background batches;
+- relation policy may adjust invitation/help/chat priority only after current SocialRules safety checks;
+- real-player consent, faction, loot ownership, PvP and group rules remain authoritative;
+- do not create unsolicited party invites or whisper spam.
+
+DB:
+- inspect actual migration path and supported SQL dialect/version;
+- add a new migration for relationship table; never modify existing migrations;
+- add indexes only for measured access patterns;
+- prepare batched upsert/load and bounded cache.
+
+Acceptance:
+- restart persistence test;
+- directed relation asymmetry test;
+- decay/retention test;
+- no relation score can bypass safety policy.
+
+## P0-A6 — Async ModelProvider boundary (contract only)
+
+**Goal:** Prepare local model + GPT/Claude support without introducing runtime dependency.
+
+New files:
+- `module/src/humanlike/ModelProvider.h`
+- `module/src/humanlike/ModelRequestQueue.h/.cpp`
+- `module/src/humanlike/ModelResultValidator.h/.cpp`
+- `module/tests/humanlike_model_contract_tests.cpp`
+
+Allowed initial use:
+- optional dialogue candidate generation;
+- offline persona summaries;
+- offline encounter flavor text;
+- batch/offline analysis of anonymized aggregate outcomes.
+
+Forbidden:
+- real-time combat/target decisions;
+- movement, teleport, loot, trade, auction or guild action;
+- SQL generation/execution;
+- GM commands or permission changes.
+
+Requirements:
+- provider-neutral API;
+- local provider and cloud providers are adapters, not dependencies of core;
+- bounded async queue, timeout, cancellation, dedupe, cache and circuit breaker;
+- strict schema, enum allow-list, output length cap, locale validation;
+- results are advisory, short-lived and revalidated against current world state;
+- default disabled; curated dialogue fallback always works;
+- no secrets in repository/config templates.
+
+Acceptance:
+- fake provider tests for success, malformed output, timeout, duplicate request, queue full and provider outage.
+- no network call in world thread.
+- feature-off path is identical to existing behavior.
+
+## P0-A7 — SQL persistence, rollout and migration
+
+**Goal:** Persist profile and relationship aggregates safely.
+
+Implementation:
+- follow actual module character DB migration conventions.
+- Add new migration(s) only; do not edit prior SQL.
+- Add schema version and rollback/backup instructions.
+- Import current PlayerSettings profile deterministically.
+- Use batched writes and bounded worker queue; no blocking shutdown.
+- Add read-only/shadow mode first, then write mode behind config.
+- Do not create another database server or modify core-owned character schema.
+
+Acceptance:
+- fresh DB install, existing DB upgrade, repeated migration and restart tests.
+- DB outage leaves bots operational using cache/fallback.
+- shutdown flush has timeout and cannot deadlock worldserver.
+
+## P0-A8 — Scale, replay and regression benchmark
+
+**Goal:** Verify the 1,000+ design target empirically.
+
+Extend existing training/metrics tooling rather than creating a competing benchmark harness.
+
+Test populations: 100, 300, 500, 1,000, 1,500.
+Scenarios: idle/open world, questing, combat, five-player parties, dungeon, BG, high-density city, DB latency, model provider timeout.
+Duration: 30-minute warm-up + 2-hour soak at target population.
+
+Measure:
+- world-thread tick p50/p95/p99;
+- BotMgr iteration and BotAI cost;
+- scheduler work/depth/age/drops;
+- DB writes/sec and flush latency;
+- RSS and per-bot memory;
+- model queue and latency;
+- deadlocks, movement-owner leaks, stale relationships and shutdown duration.
+
+Acceptance:
+- compare to baseline on same core/hardware/config;
+- no unbounded queue/memory growth;
+- no world-thread model/DB blocking;
+- no regressions to combat, movement, group, loot, economy or shutdown;
+- 1,000+ is marked verified only if the soak passes.
+
+## Suggested execution order
+
+1. P0-A0 baseline.
+2. P0-A1 persona compatibility.
+3. P0-A2 pure behavior policy.
+4. P0-A3 scheduler and budgets.
+5. P0-A4 event queue.
+6. P0-A5 relationship store.
+7. P0-A6 async model contract (disabled by default).
+8. P0-A7 persistence rollout.
+9. P0-A8 population benchmark.
+
+Do not parallelize changes to BotMgr hot path, profile migration and DB migrations until the contracts are stable. Pure DTO/policy/test work can be parallelized.
+
+## Codex final report format
+
+- branch and base/head SHA;
+- changed/new files;
+- exact migrations and schema compatibility;
+- build/test commands and actual results;
+- before/after performance metrics by population;
+- features disabled by default;
+- unresolved risks;
+- explicit statement that no production deployment or merge occurred.
