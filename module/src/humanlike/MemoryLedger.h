@@ -376,8 +376,8 @@ namespace HumanLike
                     "VALUES ({}, {}, {}, {}, {}, {}, {}, {}) "
                     "ON DUPLICATE KEY UPDATE event_count = event_count + VALUES(event_count), "
                     "first_occurred_at_ms = LEAST(first_occurred_at_ms, VALUES(first_occurred_at_ms)), "
-                    "last_occurred_at_ms = GREATEST(last_occurred_at_ms, VALUES(last_occurred_at_ms)), "
-                    "last_value = VALUES(last_value)",
+                    "last_value = IF(VALUES(last_occurred_at_ms) >= last_occurred_at_ms, VALUES(last_value), last_value), "
+                    "last_occurred_at_ms = GREATEST(last_occurred_at_ms, VALUES(last_occurred_at_ms))",
                     event.botGuid, uint32(event.type), event.otherGuid, event.subjectId,
                     event.occurrences, event.occurredAtMs, event.occurredAtMs, event.value);
             }
@@ -398,8 +398,9 @@ namespace HumanLike
                         else
                             summary.firstOccurredAtMs = std::min(summary.firstOccurredAtMs, event.occurredAtMs);
                         summary.eventCount += event.occurrences;
+                        if (event.occurredAtMs >= summary.lastOccurredAtMs)
+                            summary.lastValue = event.value;
                         summary.lastOccurredAtMs = std::max(summary.lastOccurredAtMs, event.occurredAtMs);
-                        summary.lastValue = event.value;
                         ++_metrics.persisted;
                     }
                 }
