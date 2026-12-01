@@ -5,7 +5,6 @@
 #include "GameTime.h"
 #include "Group.h"
 #include "Log.h"
-#include "LocalLevelScaling.h"
 #include "Map.h"
 #include "MapCollisionData.h"
 #include "MotionMaster.h"
@@ -628,7 +627,7 @@ namespace BotMovement
             rec.state = LocomotionState::Moving;
             rec.issuedAtMs = now;
             rec.lastUpdateMs = now;
-            token = LocomotionToken{bot->GetGUID(), owner, rec.commandId};
+            token = LocomotionToken(bot->GetGUID(), owner, rec.commandId);
 
             if (executionMode != MoveMode::Navigate)
             {
@@ -1158,7 +1157,7 @@ namespace BotMovement
             {
                 rItr->second = reqCopy;
                 if (outToken && reqCopy.movementCommandId != 0)
-                    *outToken = LocomotionToken{bot->GetGUID(), owner, reqCopy.movementCommandId};
+                    *outToken = LocomotionToken(bot->GetGUID(), owner, reqCopy.movementCommandId);
             }
         }
 
@@ -1208,7 +1207,7 @@ namespace BotMovement
             rec.lastUpdateMs = NowMs();
             shard.requests.erase(bot->GetGUID());
 
-            token = LocomotionToken{bot->GetGUID(), owner, rec.commandId};
+            token = LocomotionToken(bot->GetGUID(), owner, rec.commandId);
             RecordTransitionLocked(shard, bot->GetGUID(), LocomotionState::Idle, LocomotionState::Following,
                 owner, MoveMode::Follow, "FollowIssued", bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), NowMs());
         }
@@ -1264,7 +1263,7 @@ namespace BotMovement
             rec.lastUpdateMs = NowMs();
             shard.requests.erase(bot->GetGUID());
 
-            token = LocomotionToken{bot->GetGUID(), owner, rec.commandId};
+            token = LocomotionToken(bot->GetGUID(), owner, rec.commandId);
             RecordTransitionLocked(shard, bot->GetGUID(), LocomotionState::Idle, LocomotionState::Chasing,
                 owner, MoveMode::Chase, "ChaseIssued", bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), NowMs());
         }
@@ -1279,11 +1278,11 @@ namespace BotMovement
             if (angle != 0.0f)
                 chaseAngle = ChaseAngle(angle, 0.5f);
 
-            bot->GetMotionMaster()->MoveChase(target, ChaseRange(minRange, maxRange), chaseAngle);
+            bot->GetMotionMaster()->MoveChase(target, ChaseRange(minRange, maxRange), chaseAngle, true);
         }
         else
         {
-            bot->GetMotionMaster()->MoveChase(target);
+            bot->GetMotionMaster()->MoveChase(target, {}, {}, true);
         }
 
         _stats.issued.fetch_add(1, std::memory_order_relaxed);
@@ -1343,7 +1342,7 @@ namespace BotMovement
             rec.lastUpdateMs = NowMs();
             shard.requests.erase(bot->GetGUID());
 
-            token = LocomotionToken{bot->GetGUID(), owner, rec.commandId};
+            token = LocomotionToken(bot->GetGUID(), owner, rec.commandId);
             RecordTransitionLocked(shard, bot->GetGUID(), LocomotionState::Idle, LocomotionState::Holding,
                 owner, MoveMode::Hold, "HoldIssued", bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), NowMs());
         }
@@ -1489,7 +1488,7 @@ namespace BotMovement
     bool CanAttemptFlyingMount(Player* bot)
     {
         if (!bot || !CanUseFlyingMount(bot->GetMapId(), bot->GetLevel(),
-            LocalLevelScaling::FlightUnlockLevel.load(std::memory_order_relaxed), bot->GetBaseSkillValue(SKILL_RIDING)))
+            uint8(60), bot->GetBaseSkillValue(SKILL_RIDING)))
             return false;
         return SelectMountSpell(bot, true) != 0;
     }

@@ -2224,7 +2224,7 @@ bool RunToTankIfTargeted(Player* bot)
     bool targeted = false;
     for (Unit* attacker : bot->getAttackers())
     {
-        if (attacker && attacker->IsAlive() && attacker->GetTypeId() == TYPEID_UNIT && attacker->GetVictim() == bot)
+        if (attacker && attacker->IsAlive() && attacker->IsCreature() && attacker->GetVictim() == bot)
         {
             targeted = true;
             break;
@@ -4467,6 +4467,10 @@ void UpdateOffensive(Player* bot, uint32 diff, BotRole combatRole, BotRole profi
             return;
         }
     }
+
+    if (bot->GetVictim() == target && preferredDist > MELEE_ENGAGE_RANGE
+        && bot->HasUnitState(UNIT_STATE_MELEE_ATTACKING))
+        bot->Attack(target, false);
 
     // A null-client bot must issue the same pet attack command a player would.
     // Native passive pets intentionally ignore owner attacks without this command.
