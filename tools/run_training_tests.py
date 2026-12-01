@@ -20,6 +20,14 @@ def main():
                         str(module / "src/training/TrainingScenario.cpp"), "/Fe:" + str(executable)],
                        cwd=directory, check=True)
         subprocess.run([str(executable)], check=True)
+
+        persona = Path(directory) / "humanlike_persona_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_persona_tests.cpp"), "/Fe:" + str(persona)],
+                       cwd=directory, check=True)
+        subprocess.run([str(persona)], check=True)
+
         resolver = Path(directory) / "spell_resolver_tests.exe"
         subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
                         "/I" + str(module / "tests/resolver_stub"),
