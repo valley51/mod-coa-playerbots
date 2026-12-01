@@ -205,6 +205,18 @@ Acceptance:
 - Event processing survives restart through persistence integration later.
 - No synchronous DB work on producers.
 
+### P0-A4 implementation status
+
+Added:
+- `module/src/humanlike/MemoryEvent.h`
+- `module/src/humanlike/MemoryEventQueue.h`
+- `module/tests/humanlike_memory_queue_tests.cpp`
+- Test runner integration.
+
+The queue is bounded globally and per bot, coalesces identical (bot, type, other GUID, subject ID) events, saturates aggregate counters, drains round-robin, drops Low events on overflow, and only evicts Low events for higher-importance arrivals. High/Critical events are never evicted. Logout cleanup is available through `ForgetBot`.
+
+**Not yet complete:** no gameplay producer, persistence consumer, retention/compaction or restart recovery is wired. The queue remains an isolated contract until the consumer/ledger exists; do not enqueue live gameplay events yet.
+
 ## P0-A5 — Persistent relationship store contract
 
 **Goal:** Add the durable relationship graph without changing existing group mechanics.
