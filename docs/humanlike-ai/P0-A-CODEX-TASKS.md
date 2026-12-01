@@ -149,6 +149,17 @@ Acceptance:
 - Queue-full policy is tested; combat remains unaffected.
 - Compare module tick overhead against P0-A0 baseline.
 
+### P0-A3 implementation status
+
+Added:
+- `module/src/humanlike/DecisionScheduler.h`
+- `module/tests/humanlike_scheduler_tests.cpp`
+- Test runner integration in `tools/run_training_tests.py`
+
+Scheduler behavior: bounded capacity, (bot GUID, work kind) coalescing, due-time ordering, per-priority caps, global cap, rotating priority start, cancellation by bot, invalid identity rejection and queue-full rejection without evicting existing jobs. The scheduler returns plain job DTOs; the world-thread consumer must revalidate session/current state before acting. No callbacks, Player pointers, SQL or model calls are stored.
+
+**Not yet complete:** the scheduler is not yet connected to BotMgr or any production producer/consumer. Do not route existing combat cadence through it. Next integration must be additive and low-risk, beginning with low-priority ambient/maintenance jobs only. Full build and scheduler test execution remain pending.
+
 ## P0-A4 — Typed event queue and bounded memory contracts
 
 **Goal:** Capture meaningful experiences, not every tick.
