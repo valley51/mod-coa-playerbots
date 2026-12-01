@@ -1,4 +1,5 @@
 #include "WorldBrain.h"
+#include "humanlike/MemoryLedger.h"
 #include "engine/BotDebugLog.h"
 #include "BotMovement.h"
 #include "BotZoneProgression.h"
@@ -238,6 +239,10 @@ namespace
             if (task.type == WorldTaskType::QuestObjective)
                 state.questSuspensions.erase(task.quest.questId);
             Count(state.metrics, &WorldMetrics::tasksCompleted);
+            if (task.type == WorldTaskType::QuestObjective)
+                HumanLike::GlobalMemoryLedger().Record(bot->GetGUID().GetCounter(),
+                    HumanLike::MemoryEventType::QuestCompleted, task.quest.questId, 0,
+                    (now - task.startedMs) / IN_MILLISECONDS, HumanLike::MemoryImportance::High);
             LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()), "Bot '{}' TaskCompleted {} #{} (quest {}) after {}s.", bot->GetName(),
                 WorldTaskTypeName(task.type), task.id, task.quest.questId, (now - task.startedMs) / IN_MILLISECONDS);
             NoteEvent(state, Acore::StringFormat("completed {} (quest {})", WorldTaskTypeName(task.type), task.quest.questId));
@@ -249,6 +254,10 @@ namespace
         {
             Count(state.metrics, &WorldMetrics::tasksFailed);
             FailureReason reason = task.quest.lastFailure;
+            if (task.type == WorldTaskType::QuestObjective)
+                HumanLike::GlobalMemoryLedger().Record(bot->GetGUID().GetCounter(),
+                    HumanLike::MemoryEventType::QuestFailed, task.quest.questId, 0,
+                    uint32(reason), HumanLike::MemoryImportance::Normal);
             LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()), "Bot '{}' TaskFailed {} #{} (quest {}, phase {}): {}.", bot->GetName(),
                 WorldTaskTypeName(task.type), task.id, task.quest.questId, TaskPhaseName(task.phase), FailureReasonName(reason));
             NoteEvent(state, Acore::StringFormat("gave up on {} (quest {}): {}", WorldTaskTypeName(task.type), task.quest.questId,
@@ -330,6 +339,10 @@ namespace
         if (t.quest.selectedClusterId)
             WorldReservations::Join(ReservationKind::QuestCluster, t.quest.selectedClusterId, bot->GetGUID(), cfg.clusterJoinMs);
         Count(state.metrics, &WorldMetrics::tasksStarted);
+        if (t.type == WorldTaskType::QuestObjective)
+            HumanLike::GlobalMemoryLedger().Record(bot->GetGUID().GetCounter(),
+                HumanLike::MemoryEventType::QuestStarted, t.quest.questId, 0,
+                t.quest.objectiveIndex, HumanLike::MemoryImportance::Normal);
 
         float dist = std::hypot(bot->GetPositionX() - t.x, bot->GetPositionY() - t.y);
         LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()), "Bot '{}' TaskSelected {} #{} quest {} objective {} utility {:.0f} ({}), "
@@ -813,6 +826,10 @@ namespace WorldBrain
     void OnDeath(Player* bot)
     {
         WorldEncounterDirector::OnParticipantDeath(bot);
+        if (bot)
+            HumanLike::GlobalMemoryLedger().Record(bot->GetGUID().GetCounter(),
+                HumanLike::MemoryEventType::Death, bot->GetMapId(), 0, 1,
+                HumanLike::MemoryImportance::Critical);
         auto itr = _states.find(bot->GetGUID());
         if (itr == _states.end())
             return;
