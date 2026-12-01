@@ -7,9 +7,12 @@ namespace HumanLike
 {
     enum class MemoryEventType : std::uint8_t
     {
-        QuestStarted,
+        TaskStarted,
+        TaskCompleted,
+        TaskFailed,
+        QuestAccepted,
         QuestCompleted,
-        QuestFailed,
+        QuestAbandoned,
         DungeonEntered,
         BossAttempt,
         BossCleared,
