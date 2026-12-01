@@ -4260,7 +4260,7 @@ void UpdateOffensive(Player* bot, uint32 diff, BotRole combatRole, BotRole profi
                 else if (state.fishingCastInProgress)
                     TryWaitForFishingCast(bot, diff, state);
                 else
-                    UpdateSoloWorld(bot, diff, state);
+                    UpdateSoloWorld(bot, diff, state, allowNewAmbientWork);
             }
             else
             {
