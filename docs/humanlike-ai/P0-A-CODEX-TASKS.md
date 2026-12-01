@@ -72,7 +72,15 @@ The additive DTO and standalone test now exist at `module/src/humanlike/PersonaP
 
 `g++ -std=c++20 -O2 -Wall -Wextra -Werror -I module/src module/tests/humanlike_persona_tests.cpp -o /tmp/humanlike_persona_tests && /tmp/humanlike_persona_tests`
 
-The pure test passed in the implementation environment. Runtime integration into `BotAI.cpp`, PlayerSettings slot extension, CMake/module registration and full CoA build remain pending. Do not mark P0-A1 complete until those steps are performed and tested against the actual CoA checkout.
+The pure test passed in the implementation environment. `BotAI::GetHumanLikePersona(Player*, PersonaProfile&)` is now wired into `BotAI.cpp`/`BotAI.h`; it reads the existing in-memory profile after `EnsurePersonality()` and adapts it without DB calls or writes. `tools/run_training_tests.py` now includes the standalone persona test. This is only the profile read seam; no runtime decisions consume the new traits yet. Full CoA build and in-game tests remain pending. Do not mark P0-A1 complete until those steps are performed and tested against the actual CoA checkout.
+
+## P0-A1-B — Runtime profile read seam (implemented; build verification pending)
+
+- Added `BotAI::GetHumanLikePersona(Player*, HumanLike::PersonaProfile&)` in `BotAI.cpp` and its declaration in `BotAI.h`.
+- It calls the existing `EnsurePersonality`, copies the current in-memory legacy profile into the v1 adapter DTO and derives new fields deterministically from the existing seed.
+- It performs no database access, does not alter PlayerSettings slots, and does not change current behavior.
+- Added the standalone persona test to `tools/run_training_tests.py`.
+- The target CoA checkout must compile the module and run the full MSVC suite before this task is considered verified. Runtime consumption of the new traits belongs to P0-A2.
 
 ## P0-A2 — BehaviorContext and pure BehaviorPolicy
 
