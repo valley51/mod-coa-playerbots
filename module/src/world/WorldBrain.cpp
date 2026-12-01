@@ -1,5 +1,4 @@
 #include "WorldBrain.h"
-#include "humanlike/MemoryLedger.h"
 #include "engine/BotDebugLog.h"
 #include "BotMovement.h"
 #include "BotZoneProgression.h"
@@ -826,10 +825,6 @@ namespace WorldBrain
     void OnDeath(Player* bot)
     {
         WorldEncounterDirector::OnParticipantDeath(bot);
-        if (bot)
-            HumanLike::GlobalMemoryLedger().Record(bot->GetGUID().GetCounter(),
-                HumanLike::MemoryEventType::Death, bot->GetMapId(), 0, 1,
-                HumanLike::MemoryImportance::Critical);
         auto itr = _states.find(bot->GetGUID());
         if (itr == _states.end())
             return;
