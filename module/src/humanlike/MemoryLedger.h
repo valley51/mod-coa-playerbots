@@ -37,7 +37,7 @@ namespace HumanLike
         std::uint64_t botGuid = 0;
         std::uint64_t otherGuid = 0;
         std::uint32_t subjectId = 0;
-        MemoryEventType type = MemoryEventType::QuestStarted;
+        MemoryEventType type = MemoryEventType::TaskStarted;
 
         bool operator==(MemorySummaryKey const& other) const
         {
