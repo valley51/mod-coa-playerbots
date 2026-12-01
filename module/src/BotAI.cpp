@@ -3828,6 +3828,23 @@ WorldPersona MakeWorldPersona(Player* bot, BotAIState& state)
     persona.patience = p.patience;
     persona.sociability = p.sociability;
     persona.lean = uint8(state.soloIntent);
+
+    HumanLike::PersonaProfile expanded;
+    if (GetHumanLikePersona(bot, expanded))
+    {
+        persona.combatProficiency = expanded.combatProficiency;
+        persona.riskTolerance = expanded.riskTolerance;
+        persona.socialInitiative = expanded.socialInitiative;
+        persona.economyPreference = expanded.economyPreference;
+        persona.exploration = expanded.exploration;
+        persona.crafting = expanded.crafting;
+        persona.groupPreference = expanded.groupPreference;
+        persona.restPreference = expanded.restPreference;
+        persona.aggression = expanded.aggression;
+        persona.resourceConservation = expanded.resourceConservation;
+        persona.formationDiscipline = expanded.formationDiscipline;
+        persona.interruptDiscipline = expanded.interruptDiscipline;
+    }
     return persona;
 }
 
