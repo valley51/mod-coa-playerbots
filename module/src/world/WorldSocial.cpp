@@ -1,5 +1,7 @@
 #include "engine/BotDebugLog.h"
 #include "WorldSocial.h"
+#include "humanlike/MemoryLedger.h"
+#include "BotMgr.h"
 #include "BotMovement.h"
 #include "CellImpl.h"
 #include "Creature.h"
@@ -132,6 +134,13 @@ namespace
             state.socialActive = true;
             state.socialUntilMs = now + REZ_CAST_MAX_MS;
             Count(state.metrics, &WorldMetrics::resurrections);
+            HumanLike::GlobalMemoryLedger().Record(bot->GetGUID().GetCounter(),
+                HumanLike::MemoryEventType::Resurrected, 0, other->GetGUID().GetCounter(), 1,
+                HumanLike::MemoryImportance::High);
+            if (BotMgr::IsBotAccountId(other->GetSession()->GetAccountId()))
+                HumanLike::GlobalMemoryLedger().Record(other->GetGUID().GetCounter(),
+                    HumanLike::MemoryEventType::PlayerWasHelped, 0, bot->GetGUID().GetCounter(), 1,
+                    HumanLike::MemoryImportance::High);
             NoteEvent(state, Acore::StringFormat("resurrecting {}", other->GetName()));
             return true;
         }
@@ -190,6 +199,13 @@ namespace
                 state.socialActive = true;
                 state.socialUntilMs = now + ASSIST_MAX_MS;
                 Count(state.metrics, &WorldMetrics::assists);
+                HumanLike::GlobalMemoryLedger().Record(bot->GetGUID().GetCounter(),
+                    HumanLike::MemoryEventType::PlayerHelped, creature->GetEntry(), other->GetGUID().GetCounter(), 1,
+                    HumanLike::MemoryImportance::High);
+                if (BotMgr::IsBotAccountId(other->GetSession()->GetAccountId()))
+                    HumanLike::GlobalMemoryLedger().Record(other->GetGUID().GetCounter(),
+                        HumanLike::MemoryEventType::PlayerWasHelped, creature->GetEntry(), bot->GetGUID().GetCounter(), 1,
+                        HumanLike::MemoryImportance::High);
                 NoteEvent(state, Acore::StringFormat("helping {} ({:.0f}% health) against {}", other->GetName(),
                     other->GetHealthPct(), creature->GetName()));
                 LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()), "Bot '{}' helps '{}' ({:.0f}% health) against '{}' (entry {}).",
