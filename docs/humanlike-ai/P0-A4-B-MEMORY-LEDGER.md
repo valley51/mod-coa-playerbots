@@ -8,14 +8,17 @@ Implemented on `feature/humanlike-ai-p0-a` as an additive milestone. Runtime cap
 
 | Event | Source | Recorded payload |
 |---|---|---|
-| QuestStarted | `WorldBrain::StartTask` | quest ID, objective index |
-| QuestCompleted | `WorldBrain::EndTask` | quest ID, task duration |
-| QuestFailed | `WorldBrain::EndTask` | quest ID, failure reason |
+| TaskStarted | `WorldBrain::StartTask` | quest ID, objective index |
+| TaskCompleted | `WorldBrain::EndTask` | quest ID, task duration |
+| TaskFailed | `WorldBrain::EndTask` | quest ID, failure reason |
+| QuestAccepted | `PlayerScript::OnPlayerQuestAccept` | quest ID |
+| QuestCompleted | `PlayerScript::OnPlayerCompleteQuest` | quest ID |
 | Death | `PlayerScript::OnPlayerJustDied` | map ID |
 | DungeonEntered | `PlayerScript::OnPlayerMapChanged` | dungeon/raid map ID |
 | BossAttempt | `PlayerScript::OnPlayerEnterCombat` | boss creature entry |
 | BossCleared | `PlayerScript::OnPlayerRewardKillRewarder` | boss entry, dungeon flag |
 | Resurrected | `WorldSocial::TryResurrect` | recipient GUID |
+| PlayerWasHelped | `WorldSocial` / `PlayerScript::OnPlayerResurrect` | helper GUID when known, otherwise 0 |
 | PlayerHelped | `WorldSocial::TryAssist` | helped player GUID, attacker entry |
 | PlayerWasHelped | `WorldSocial` | helper GUID (only when recipient is also a bot) |
 | PartyFormed | `WorldParties::TryForm` | peer GUID and quest ID |
@@ -70,5 +73,5 @@ The shipped default is `Enable = 0` intentionally. Do not enable before applying
 ## Verification status
 
 - Static source/API mapping completed against the repository and the linked CoA core's DatabaseWorkerPool API.
-- The pure MemoryEventQueue test was updated to verify payload/occurrence coalescing and remains included in `tools/run_training_tests.py`.
+- The pure MemoryEventQueue test was updated to verify payload/occurrence coalescing and remains included in `tools/run_training_tests.py`. A new GitHub Actions workflow (`.github/workflows/humanlike-tests.yml`) runs the five standalone HumanLike C++ suites, `world_logic_tests`, and the Python report regressions. Workflow run `46710283294` completed successfully at commit `39900c126c7281606a6d40d8e4b7e45c81d2c82d`; it verifies pure tests, not the core-dependent `MemoryLedger.h` or full worldserver build.
 - Full module compile, MSVC test runner, migration execution, restart test, DB outage test and live 1,000+ bot soak have not been run in this GitHub-only development session. Do not claim these are passing.
