@@ -211,6 +211,20 @@ namespace HumanLike
             return _index.find(JobKey{botGuid, kind}) != _index.end();
         }
 
+        std::size_t DueCount(std::uint64_t nowMs, std::size_t limit = 1024) const
+        {
+            std::size_t count = 0;
+            for (Queue const& queue : _queues)
+            {
+                for (auto it = queue.begin(); it != queue.end() && it->first.first <= nowMs; ++it)
+                {
+                    if (++count >= limit)
+                        return count;
+                }
+            }
+            return count;
+        }
+
         void MarkReady(ScheduledWork const& job)
         {
             if (job.botGuid)
