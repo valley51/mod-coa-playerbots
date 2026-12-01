@@ -57,7 +57,8 @@ namespace HumanLike
                         queued.subjectId == event.subjectId)
                     {
                         queued.occurredAtMs = std::max(queued.occurredAtMs, event.occurredAtMs);
-                        queued.value = SaturatingAdd(queued.value, event.value);
+                        queued.value = event.value;
+                        queued.occurrences = SaturatingAdd(queued.occurrences, event.occurrences);
                         if (event.importance > queued.importance)
                             queued.importance = event.importance;
                         ++_metrics.coalesced;
