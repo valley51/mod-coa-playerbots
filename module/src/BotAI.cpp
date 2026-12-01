@@ -28,6 +28,7 @@
  */
 
 #include "BotAI.h"
+#include "humanlike/PersonaProfile.h"
 #include "BotSpecStats.h"
 #include "AscensionCollectibleSpellData.h"
 #include "BotClassRotations.h"
@@ -5685,6 +5686,29 @@ void GetProfessionLeans(Player* bot, uint8& gathering, uint8& fishing)
     EnsurePersonality(bot, state);
     gathering = state.personality.gathering;
     fishing = state.personality.fishing;
+}
+
+bool GetHumanLikePersona(Player* bot, HumanLike::PersonaProfile& out)
+{
+    if (!bot)
+        return false;
+
+    BotAIState& state = states[bot->GetGUID()];
+    EnsurePersonality(bot, state);
+
+    BotPersonality const& p = state.personality;
+    HumanLike::LegacyProfileSlots legacy;
+    legacy.version = HumanLike::LEGACY_PROFILE_VERSION;
+    legacy.archetype = static_cast<uint32>(p.archetype);
+    legacy.questing = p.questing;
+    legacy.gathering = p.gathering;
+    legacy.fishing = p.fishing;
+    legacy.grinding = p.grinding;
+    legacy.patience = p.patience;
+    legacy.sociability = p.sociability;
+    legacy.seed = p.seed;
+
+    return HumanLike::FromLegacy(legacy, out);
 }
 
 void ReportProfile(Player* bot, ChatHandler* handler)
