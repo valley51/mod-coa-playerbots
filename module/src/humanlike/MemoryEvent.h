@@ -44,6 +44,7 @@ namespace HumanLike
         std::uint32_t value = 0;     // count, result code or compact numeric context
         MemoryEventType type = MemoryEventType::QuestStarted;
         MemoryImportance importance = MemoryImportance::Normal;
+        std::uint8_t retryCount = 0; // transient in-memory retry budget; never persisted
     };
 }
 
