@@ -7,6 +7,7 @@
 #include "DatabaseEnv.h"
 #include "GameTime.h"
 #include "Log.h"
+#include "StringFormat.h"
 
 #include <algorithm>
 #include <chrono>
@@ -14,6 +15,7 @@
 #include <cstdint>
 #include <deque>
 #include <mutex>
+#include <limits>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -165,8 +167,8 @@ namespace HumanLike
                 }
                 while (recent.size() > RECENT_PER_BOT)
                     recent.pop_front();
+                ++_metrics.recorded;
             }
-            ++_metrics.recorded;
         }
 
         // Called from WorldScript::OnUpdate. DB work is enqueued to CharacterDatabase workers;
@@ -242,6 +244,7 @@ namespace HumanLike
 
         MemoryLedgerMetrics Metrics() const
         {
+            std::lock_guard<std::mutex> lock(_memoryMutex);
             MemoryLedgerMetrics result = _metrics;
             result.queueDepth = _queue.Size();
             result.pendingTransactions = _pending.size();
@@ -367,7 +370,7 @@ namespace HumanLike
                     "last_occurred_at_ms = GREATEST(last_occurred_at_ms, VALUES(last_occurred_at_ms)), "
                     "last_value = VALUES(last_value)",
                     event.botGuid, uint32(event.type), event.otherGuid, event.subjectId,
-                    event.occurredAtMs, event.occurredAtMs, event.value);
+                    std::max<std::uint32_t>(1, event.value), event.occurredAtMs, event.occurredAtMs, event.value);
             }
 
             std::vector<MemoryEvent> retryBatch = std::move(batch);
@@ -385,7 +388,7 @@ namespace HumanLike
                             summary.firstOccurredAtMs = event.occurredAtMs;
                         else
                             summary.firstOccurredAtMs = std::min(summary.firstOccurredAtMs, event.occurredAtMs);
-                        ++summary.eventCount;
+                        summary.eventCount += std::max<std::uint32_t>(1, event.value);
                         summary.lastOccurredAtMs = std::max(summary.lastOccurredAtMs, event.occurredAtMs);
                         summary.lastValue = event.value;
                         ++_metrics.persisted;
@@ -393,11 +396,15 @@ namespace HumanLike
                 }
                 else
                 {
-                    ++_metrics.persistenceFailures;
+                    {
+                        std::lock_guard<std::mutex> lock(_memoryMutex);
+                        ++_metrics.persistenceFailures;
+                    }
                     for (MemoryEvent& event : events)
                     {
                         if (++event.retryCount > MAX_RETRIES)
                         {
+                            std::lock_guard<std::mutex> lock(_memoryMutex);
                             ++_metrics.retryExhausted;
                             continue;
                         }
