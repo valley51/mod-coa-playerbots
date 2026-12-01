@@ -35,6 +35,13 @@ def main():
                        cwd=directory, check=True)
         subprocess.run([str(behavior)], check=True)
 
+        scheduler = Path(directory) / "humanlike_scheduler_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_scheduler_tests.cpp"), "/Fe:" + str(scheduler)],
+                       cwd=directory, check=True)
+        subprocess.run([str(scheduler)], check=True)
+
         resolver = Path(directory) / "spell_resolver_tests.exe"
         subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
                         "/I" + str(module / "tests/resolver_stub"),
