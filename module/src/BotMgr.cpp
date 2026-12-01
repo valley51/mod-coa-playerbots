@@ -9,6 +9,7 @@
 #include "AscensionClassServiceBridge.h"
 #include "AscensionCoATalentData.h"
 #include "BotAI.h"
+#include "humanlike/DecisionScheduler.h"
 #include "BotMovement.h"
 #include "BotEconomy.h"
 #include "engine/SpecStrategyRegistry.h"
@@ -32,6 +33,7 @@
 #include "Guild.h"
 #include "GuildMgr.h"
 #include "GuildPackets.h"
+#include "GameTime.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "Log.h"
@@ -3518,6 +3520,25 @@ void BotMgr::Update(uint32 diff)
     }
     UpdateTrades(diff);
     BotEconomy::Update(diff, _botSessions);
+    // HumanLike low-priority ambient work is scheduled separately from combat cadence.
+    // Existing BotAI combat/group/BG updates remain on their original 100ms path; this
+    // scheduler only gates the creation/discovery of new ambient errands and life activities.
+    static uint32 humanLikeConfigAgeMs = 10000;
+    static uint32 humanLikeAmbientIntervalMs = 3000;
+    static uint32 humanLikeAmbientBudgetPerTick = 64;
+    humanLikeConfigAgeMs += diff;
+    if (humanLikeConfigAgeMs >= 10000)
+    {
+        humanLikeConfigAgeMs = 0;
+        humanLikeAmbientIntervalMs = std::clamp<uint32>(
+            sConfigMgr->GetOption<uint32>("CoaBots.HumanLike.AmbientIntervalMs", 3000), 1000, 30000);
+        humanLikeAmbientBudgetPerTick = std::clamp<uint32>(
+            sConfigMgr->GetOption<uint32>("CoaBots.HumanLike.AmbientBudgetPerTick", 64), 1, 512);
+    }
+
+    uint64 const humanLikeNowMs = static_cast<uint64>(GameTime::GetGameTimeMS().count());
+    HumanLike::DecisionScheduler& humanLikeScheduler = HumanLike::GlobalDecisionScheduler();
+
     uint32 const combatIntervalMs = _aiCombatIntervalMs;
     uint32 const idleIntervalMs = _aiIdleIntervalMs;
     for (WorldSession* session : _botSessions)
@@ -3525,6 +3546,18 @@ void BotMgr::Update(uint32 diff)
         Player* bot = session->GetPlayer();
         if (!bot)
             continue;
+
+        uint64 const botGuid = bot->GetGUID().GetCounter();
+        if (!humanLikeScheduler.HasPending(botGuid, HumanLike::WorkKind::AmbientActivity) &&
+            !humanLikeScheduler.IsReady(botGuid, HumanLike::WorkKind::AmbientActivity))
+        {
+            uint64 const jitter = botGuid % std::max<uint32>(1, humanLikeAmbientIntervalMs / 5);
+            humanLikeScheduler.Schedule(
+                botGuid,
+                HumanLike::WorkKind::AmbientActivity,
+                HumanLike::WorkPriority::AmbientLife,
+                humanLikeNowMs + humanLikeAmbientIntervalMs + jitter);
+        }
 
         uint32 const interval = (bot->IsInCombat() || bot->GetGroup() || bot->InBattleground()) ? combatIntervalMs : idleIntervalMs;
         auto [waiting, isNew] = _aiWaitMs.try_emplace(bot->GetGUID(), 0u);
@@ -3536,8 +3569,18 @@ void BotMgr::Update(uint32 diff)
 
         uint32 const elapsed = waiting->second;
         waiting->second = 0;
-        BotAI::Update(bot, elapsed);
+        bool const allowNewAmbientWork =
+            humanLikeScheduler.ConsumeReady(botGuid, HumanLike::WorkKind::AmbientActivity);
+        BotAI::Update(bot, elapsed, allowNewAmbientWork);
     }
+
+    // Drain a bounded number of due ambient jobs once per world tick. Jobs become ready
+    // for the next eligible BotAI update; the scheduler never executes core actions itself.
+    HumanLike::SchedulerBudget humanLikeBudget;
+    humanLikeBudget.total = humanLikeAmbientBudgetPerTick;
+    humanLikeBudget.perPriority = { 0, 0, humanLikeAmbientBudgetPerTick, 0, 0 };
+    for (HumanLike::ScheduledWork const& job : humanLikeScheduler.TakeDue(humanLikeNowMs, humanLikeBudget))
+        humanLikeScheduler.MarkReady(job);
 
     // Active guild gather orders: check if bot collected the requested item, deposit into guild bank
     if (!_guildGatherOrders.empty())
