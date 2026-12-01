@@ -137,10 +137,6 @@ namespace
             HumanLike::GlobalMemoryLedger().Record(bot->GetGUID().GetCounter(),
                 HumanLike::MemoryEventType::Resurrected, 0, other->GetGUID().GetCounter(), 1,
                 HumanLike::MemoryImportance::High);
-            if (BotMgr::IsBotAccountId(other->GetSession()->GetAccountId()))
-                HumanLike::GlobalMemoryLedger().Record(other->GetGUID().GetCounter(),
-                    HumanLike::MemoryEventType::PlayerWasHelped, 0, bot->GetGUID().GetCounter(), 1,
-                    HumanLike::MemoryImportance::High);
             NoteEvent(state, Acore::StringFormat("resurrecting {}", other->GetName()));
             return true;
         }
