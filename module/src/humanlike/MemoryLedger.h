@@ -364,8 +364,8 @@ namespace HumanLike
                 transaction->Append(
                     "INSERT INTO mod_coa_bot_memory_summary "
                     "(bot_guid, event_type, other_guid, subject_id, event_count, first_occurred_at_ms, last_occurred_at_ms, last_value) "
-                    "VALUES ({}, {}, {}, {}, 1, {}, {}, {}) "
-                    "ON DUPLICATE KEY UPDATE event_count = event_count + 1, "
+                    "VALUES ({}, {}, {}, {}, {}, {}, {}, {}) "
+                    "ON DUPLICATE KEY UPDATE event_count = event_count + VALUES(event_count), "
                     "first_occurred_at_ms = LEAST(first_occurred_at_ms, VALUES(first_occurred_at_ms)), "
                     "last_occurred_at_ms = GREATEST(last_occurred_at_ms, VALUES(last_occurred_at_ms)), "
                     "last_value = VALUES(last_value)",
