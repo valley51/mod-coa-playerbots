@@ -82,6 +82,10 @@ The current per-bot update cadence is already a known hotspot. HumanLike must be
 
 No synchronous SQL per tick; no synchronous network/model call; no unbounded per-bot neighbor scan; no per-tick full profile serialization.
 
+### P0-A2 initial implementation status
+
+Added pointer-free `BehaviorContext.h`, pure `BehaviorPolicy.h`, and `humanlike_behavior_policy_tests.cpp`. Policy outputs bounded multipliers for activity preferences, combat style, social initiative and rest preference. It cannot execute actions or bypass existing safety/validation. The MSVC test runner now includes this suite. This is a pure policy layer; it is not yet consumed by WorldBrain or ActionEvaluator.
+
 ## 5. Target incremental architecture
 
 Add a new namespace and directory: `module/src/humanlike/`. It is a policy layer, not a second BotAI.
