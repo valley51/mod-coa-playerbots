@@ -28,6 +28,13 @@ def main():
                        cwd=directory, check=True)
         subprocess.run([str(persona)], check=True)
 
+        behavior = Path(directory) / "humanlike_behavior_policy_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_behavior_policy_tests.cpp"), "/Fe:" + str(behavior)],
+                       cwd=directory, check=True)
+        subprocess.run([str(behavior)], check=True)
+
         resolver = Path(directory) / "spell_resolver_tests.exe"
         subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
                         "/I" + str(module / "tests/resolver_stub"),
