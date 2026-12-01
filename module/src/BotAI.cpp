@@ -4869,6 +4869,10 @@ void UpdateOffensive(Player* bot, uint32 diff, BotRole combatRole, BotRole profi
         }
     }
 
+    if (bot->GetVictim() == target && preferredDist > MELEE_ENGAGE_RANGE
+        && bot->HasUnitState(UNIT_STATE_MELEE_ATTACKING))
+        bot->Attack(target, false);
+
     // A null-client bot must issue the same pet attack command a player would.
     // Native passive pets intentionally ignore owner attacks without this command.
     // Preserve an explicit pet Stay command and any existing living pet target.
