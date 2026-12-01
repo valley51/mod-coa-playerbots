@@ -56,6 +56,14 @@ def main():
                        cwd=directory, check=True)
         subprocess.run([str(memory_queue)], check=True)
 
+        memory_ledger = Path(directory) / "humanlike_memory_ledger_stub_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "tests/memory_ledger_stub"),
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_memory_ledger_stub_tests.cpp"),
+                        "/Fe:" + str(memory_ledger)], cwd=directory, check=True)
+        subprocess.run([str(memory_ledger)], check=True)
+
         resolver = Path(directory) / "spell_resolver_tests.exe"
         subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
                         "/I" + str(module / "tests/resolver_stub"),
