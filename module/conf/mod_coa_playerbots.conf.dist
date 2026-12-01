@@ -613,3 +613,22 @@ CoaBots.HumanLike.AmbientMinBudgetPerTick = 8
 CoaBots.HumanLike.AmbientTargetWorkUs = 1500
 CoaBots.HumanLike.MetricsLogEnable = 0
 CoaBots.HumanLike.MetricsLogIntervalMs = 60000
+
+# HUMANLIKE MEMORY LEDGER
+#
+# Apply dist/sql/2026_12_02_01_humanlike_memory_ledger.sql before enabling this subsystem.
+# CoaBots.HumanLike.Memory.Enable
+#     Description: Enable event capture, short-term memory cache and asynchronous persistence.
+#     Default:     1
+#
+# CoaBots.HumanLike.Memory.EventRetentionDays
+#     Description: Retention window for detailed episodic events.
+#     Default:     30
+#
+# CoaBots.HumanLike.Memory.SummaryRetentionDays
+#     Description: Retention window for compact long-term event aggregates.
+#     Default:     365
+#
+CoaBots.HumanLike.Memory.Enable = 1
+CoaBots.HumanLike.Memory.EventRetentionDays = 30
+CoaBots.HumanLike.Memory.SummaryRetentionDays = 365
