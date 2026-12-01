@@ -117,8 +117,11 @@ Added:
 - `module/src/humanlike/BehaviorContext.h` — pointer-free immutable snapshot.
 - `module/src/humanlike/BehaviorPolicy.h` — pure, bounded policy multipliers.
 - `module/tests/humanlike_behavior_policy_tests.cpp` — neutral profile, trait effects, context dampening and bounds.
+- Extended `WorldPersona` with the derived trait values, populated through the new BotAI accessor.
+- Applied risk-tolerance weighting to elite/dangerous quest objective scoring in `WorldPlanner`/`WorldUtility`.
+- Added a world-logic regression assertion that cautious profiles penalize dangerous objectives more than bold profiles.
 
-The test is included in `tools/run_training_tests.py`. This policy currently has no runtime consumer. Next integration must map outputs to existing `WorldUtility`/`ActionEvaluator` score modifiers without bypassing spell validation, emergency healing, movement ownership, group rules or economy constraints. Do not connect to live decisions until baseline and test build pass.
+The behavior-policy test is included in `tools/run_training_tests.py`. Risk tolerance now affects world task selection. Combat style and social multipliers remain advisory and are not yet consumed by ActionEvaluator/WorldSocial. Full CoA build and test execution remain pending.
 
 ## P0-A3 — Staggered DecisionScheduler and budgets
 
