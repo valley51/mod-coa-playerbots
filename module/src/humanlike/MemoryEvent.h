@@ -22,6 +22,7 @@ namespace HumanLike
         PartyDisbanded,
         PlayerHelped,
         PlayerWasHelped,
+        ResurrectionAttempted,
         Resurrected,
         TradeMilestone,
         Death,
