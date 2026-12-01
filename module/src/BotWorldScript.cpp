@@ -143,6 +143,9 @@ public:
         if (!player || !BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
             return;
         HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
+            HumanLike::MemoryEventType::Resurrected, 0, 0, 1,
+            HumanLike::MemoryImportance::High);
+        HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
             HumanLike::MemoryEventType::PlayerWasHelped, 0, 0, 1,
             HumanLike::MemoryImportance::High);
     }
