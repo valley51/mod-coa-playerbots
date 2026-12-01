@@ -1,0 +1,50 @@
+#ifndef COA_PLAYERBOTS_HUMANLIKE_MEMORY_EVENT_H
+#define COA_PLAYERBOTS_HUMANLIKE_MEMORY_EVENT_H
+
+#include <cstdint>
+
+namespace HumanLike
+{
+    enum class MemoryEventType : std::uint8_t
+    {
+        QuestStarted,
+        QuestCompleted,
+        QuestFailed,
+        DungeonEntered,
+        BossAttempt,
+        BossCleared,
+        PartyFormed,
+        PartyDisbanded,
+        PlayerHelped,
+        PlayerWasHelped,
+        Resurrected,
+        TradeMilestone,
+        Death,
+        Retreat,
+        StuckRecovery,
+        DialogueInteraction
+    };
+
+    enum class MemoryImportance : std::uint8_t
+    {
+        Low,
+        Normal,
+        High,
+        Critical
+    };
+
+    // Compact, pointer-free event DTO. Payload is deliberately numeric and bounded;
+    // text generation and serialization happen outside event producers.
+    struct MemoryEvent
+    {
+        std::uint64_t botGuid = 0;
+        std::uint64_t otherGuid = 0;
+        std::uint64_t occurredAtMs = 0;
+        std::uint32_t subjectId = 0; // quest, dungeon, boss, item or encounter id
+        std::uint32_t value = 0;     // count, result code or compact numeric context
+        MemoryEventType type = MemoryEventType::QuestStarted;
+        MemoryImportance importance = MemoryImportance::Normal;
+    };
+}
+
+#endif // COA_PLAYERBOTS_HUMANLIKE_MEMORY_EVENT_H
