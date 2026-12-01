@@ -575,3 +575,22 @@ BotAI.DynamicEncounters.Mystery.MorphDisplayId = 0
 BotAI.DynamicEncounters.Mystery.RuneGameObjectEntry = 0
 BotAI.DynamicEncounters.Mystery.SpellVisualId = 0
 
+
+
+###################################################################################################
+# HUMANLIKE AI SCHEDULER
+#
+# CoaBots.HumanLike.AmbientIntervalMs
+#     Description: Minimum interval between new low-priority ambient-life decisions per bot.
+#                  Existing active ambient errands continue to progress on the normal BotAI cadence.
+#     Default:     3000
+#
+# CoaBots.HumanLike.AmbientBudgetPerTick
+#     Description: Maximum due ambient-life decisions promoted to ready state per world tick.
+#                  This does not throttle combat, emergency healing, movement safety, or active tasks.
+#     Default:     64
+#
+###################################################################################################
+
+CoaBots.HumanLike.AmbientIntervalMs = 3000
+CoaBots.HumanLike.AmbientBudgetPerTick = 64
