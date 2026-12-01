@@ -1,4 +1,5 @@
 #include "WorldEncounterDirector.h"
+#include "humanlike/MemoryLedger.h"
 #include "BotAI.h"
 #include "BotMgr.h"
 #include "BotMovement.h"
@@ -757,6 +758,11 @@ namespace
         }
 
         size_t typeIdx = static_cast<size_t>(inst.type);
+        for (EncounterParticipant const& participant : inst.participants)
+            HumanLike::GlobalMemoryLedger().Record(participant.botGuid.GetCounter(),
+                HumanLike::MemoryEventType::EncounterResolved, uint32(inst.type),
+                inst.targetPlayerGuid.GetCounter(), uint32(inst.state.stopReason),
+                IsSuccessfulStopReason(inst.state.stopReason) ? HumanLike::MemoryImportance::High : HumanLike::MemoryImportance::Normal);
         if (IsSuccessfulStopReason(inst.state.stopReason))
         {
             ++_metrics.totalCompleted;
@@ -815,6 +821,10 @@ namespace
 
         for (auto const& p : inst.participants)
         {
+            HumanLike::GlobalMemoryLedger().Record(p.botGuid.GetCounter(),
+                HumanLike::MemoryEventType::EncounterStarted, uint32(inst.type),
+                inst.targetPlayerGuid.GetCounter(), uint32(inst.participants.size()),
+                HumanLike::MemoryImportance::Normal);
             _ownership.TryClaim(p.botGuid, id);
             if (BrainState* bState = WorldBrainInternal::FindState(p.botGuid))
             {
