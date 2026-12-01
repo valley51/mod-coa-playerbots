@@ -8,7 +8,7 @@ int main()
 {
     using namespace HumanLike;
 
-    DecisionScheduler scheduler(8);
+    DecisionScheduler scheduler(16);
     assert(scheduler.Schedule(1, WorkKind::ReconsiderTask, WorkPriority::ActiveTask, 100) == ScheduleResult::Inserted);
     assert(scheduler.Schedule(2, WorkKind::SocialCheck, WorkPriority::Social, 100) == ScheduleResult::Inserted);
     assert(scheduler.Schedule(3, WorkKind::AmbientActivity, WorkPriority::AmbientLife, 100) == ScheduleResult::Inserted);
