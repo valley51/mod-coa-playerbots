@@ -115,7 +115,7 @@ The first durable memory ledger is implemented additively:
 - SQL migration: `dist/sql/2026_12_02_01_humanlike_memory_ledger.sql`.
 - Memory persistence is opt-in (`CoaBots.HumanLike.Memory.Enable=0` by default) until the migration is applied.
 
-No synchronous DB write is added to a world tick. Startup reads are synchronous and happen once during OnStartup. A new GitHub Actions workflow now runs all five standalone HumanLike C++ suites, `world_logic_tests`, and Python report regressions; run `46710283294` passed at commit `39900c126c7281606a6d40d8e4b7e45c81d2c82d`. This does not compile the core-dependent `MemoryLedger.h` or full worldserver. Full CoA build, migration execution, restart/outage tests and population soak remain pending.
+No synchronous DB write is added to a world tick. Startup reads are synchronous and happen once during OnStartup. A new GitHub Actions workflow now runs all five standalone HumanLike C++ suites, `world_logic_tests`, and Python report regressions; run `46710555259` passed at commit `64d2dfa5636d70adea3aecd27c09b37e71046f83`. This does not compile the core-dependent `MemoryLedger.h` or full worldserver. Full CoA build, migration execution, restart/outage tests and population soak remain pending.
 
 ## 5. Target incremental architecture
 
