@@ -13,6 +13,7 @@ Implemented on `feature/humanlike-ai-p0-a` as an additive milestone. Runtime cap
 | TaskFailed | `WorldBrain::EndTask` | quest ID, failure reason |
 | QuestAccepted | `PlayerScript::OnPlayerQuestAccept` | quest ID |
 | QuestCompleted | `PlayerScript::OnPlayerCompleteQuest` | quest ID |
+| QuestAbandoned | `PlayerScript::OnPlayerQuestAbandon` | quest ID |
 | Death | `PlayerScript::OnPlayerJustDied` | map ID |
 | DungeonEntered | `PlayerScript::OnPlayerMapChanged` | dungeon/raid map ID |
 | BossAttempt | `PlayerScript::OnPlayerEnterCombat` | boss creature entry |
