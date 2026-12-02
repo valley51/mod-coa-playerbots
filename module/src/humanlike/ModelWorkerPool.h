@@ -68,6 +68,7 @@ namespace HumanLike
             if (_everStarted || _providers.empty() || _providers.size() > MAX_WORKERS)
                 return false;
 
+            _everStarted = true; // provider instances are moved into worker ownership; pool is one-shot.
             _stopping.store(false, std::memory_order_release);
             try
             {
@@ -93,7 +94,6 @@ namespace HumanLike
                 return false;
             }
 
-            _everStarted = true;
             _workerCount.store(_threads.size(), std::memory_order_release);
             _started.store(true, std::memory_order_release);
             return true;
