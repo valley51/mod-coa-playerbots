@@ -39,7 +39,7 @@ namespace HumanLike
     };
 
     constexpr std::uint64_t RELATIONSHIP_DECAY_INTERVAL_MS = 7ULL * 24ULL * 60ULL * 60ULL * 1000ULL;
-    constexpr std::int32_t RELATIONSHIP_SCORE_MAX = 1000;
+    constexpr std::int32_t RELATIONSHIP_SCORE_MAX = 100;
 
     inline std::int32_t ClampScore(std::int64_t value)
     {
@@ -157,9 +157,9 @@ namespace HumanLike
             return RelationshipTier::Trusted;
         if (scores.trust >= 15 && scores.affinity >= 15)
             return RelationshipTier::Friend;
-        if (scores.interactions >= 5 || scores.affinity >= 8)
+        if (scores.affinity >= 8)
             return RelationshipTier::Familiar;
-        if (scores.interactions)
+        if (scores.affinity > 0 || scores.trust > 0 || scores.conflict > 0)
             return RelationshipTier::Acquaintance;
         return RelationshipTier::Unknown;
     }
