@@ -101,6 +101,13 @@ namespace HumanLike
             std::uint64_t expiresAtMs = 0;
         };
 
+        struct InFlightRequest
+        {
+            RequestKey key;
+            std::uint64_t botGuid = 0;
+            ModelCancellation cancellation;
+        };
+
     public:
         explicit ModelRequestQueue(
             std::size_t capacity = 1024,
@@ -141,6 +148,11 @@ namespace HumanLike
                         ++_metrics.coalesced;
                         return ModelEnqueueResult::Coalesced;
                     }
+                }
+                if (_inFlight.find(existing->second) != _inFlight.end())
+                {
+                    ++_metrics.coalesced;
+                    return ModelEnqueueResult::Coalesced;
                 }
                 _dedupe.erase(existing);
             }
@@ -205,7 +217,8 @@ namespace HumanLike
                 });
 
             out = std::move(*selected);
-            EraseDedupe(out);
+            RequestKey const key{out.botGuid, out.contextKey, out.task, out.locale};
+            _inFlight.emplace(out.requestId, InFlightRequest{key, out.botGuid, out.cancellation});
             _queue.erase(selected);
             _metrics.depth = _queue.size();
             return true;
@@ -225,7 +238,26 @@ namespace HumanLike
                 _metrics.depth = _queue.size();
                 return true;
             }
-            return false;
+
+            auto active = _inFlight.find(requestId);
+            if (active == _inFlight.end())
+                return false;
+            active->second.cancellation.Cancel();
+            EraseDedupe(active->second.key, requestId);
+            _inFlight.erase(active);
+            ++_metrics.cancelled;
+            return true;
+        }
+
+        // Called by the worker after success, timeout, provider failure or validation rejection.
+        void Complete(std::uint64_t requestId)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            auto active = _inFlight.find(requestId);
+            if (active == _inFlight.end())
+                return;
+            EraseDedupe(active->second.key, requestId);
+            _inFlight.erase(active);
         }
 
         std::size_t CancelBot(std::uint64_t botGuid)
@@ -242,6 +274,18 @@ namespace HumanLike
                 it->cancellation.Cancel();
                 EraseDedupe(*it);
                 it = _queue.erase(it);
+                ++cancelled;
+            }
+            for (auto it = _inFlight.begin(); it != _inFlight.end();)
+            {
+                if (it->second.botGuid != botGuid)
+                {
+                    ++it;
+                    continue;
+                }
+                it->second.cancellation.Cancel();
+                EraseDedupe(it->second.key, it->first);
+                it = _inFlight.erase(it);
                 ++cancelled;
             }
             _metrics.cancelled += cancelled;
@@ -357,12 +401,17 @@ namespace HumanLike
             return true;
         }
 
+        void EraseDedupe(RequestKey const& key, std::uint64_t requestId)
+        {
+            auto found = _dedupe.find(key);
+            if (found != _dedupe.end() && found->second == requestId)
+                _dedupe.erase(found);
+        }
+
         void EraseDedupe(ModelRequest const& request)
         {
             RequestKey const key{request.botGuid, request.contextKey, request.task, request.locale};
-            auto found = _dedupe.find(key);
-            if (found != _dedupe.end() && found->second == request.requestId)
-                _dedupe.erase(found);
+            EraseDedupe(key, request.requestId);
         }
 
         void EraseCacheOrder(CacheKey const& key)
@@ -402,6 +451,7 @@ namespace HumanLike
         mutable std::mutex _mutex;
         std::deque<ModelRequest> _queue;
         std::unordered_map<RequestKey, std::uint64_t, RequestKeyHash> _dedupe;
+        std::unordered_map<std::uint64_t, InFlightRequest> _inFlight;
         std::unordered_map<CacheKey, CacheEntry, CacheKeyHash> _cache;
         std::deque<CacheKey> _cacheOrder;
         std::uint64_t _nextRequestId = 0;
