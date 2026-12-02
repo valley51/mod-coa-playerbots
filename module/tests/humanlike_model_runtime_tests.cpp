@@ -115,6 +115,8 @@ int main()
     assert(callbackOnWorldThread.load(std::memory_order_relaxed));
     assert(callbackSawValidRequest.load(std::memory_order_relaxed));
     assert(runtime.Metrics().mailbox.depth == 0);
+    assert(runtime.Metrics().delivered == REQUESTS);
+    assert(runtime.Metrics().handlerExceptions == 0);
 
     // A bot logout/map transfer cancels both queued and already-posted results.
     assert(runtime.Submit(MakeRequest(5000, 5, ModelWorkerPool::NowMs()),
