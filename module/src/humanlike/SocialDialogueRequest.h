@@ -49,6 +49,22 @@ namespace HumanLike
 
     namespace Detail
     {
+        inline char const* InteractionLabel(SocialInteractionKind value)
+        {
+            switch (value)
+            {
+                case SocialInteractionKind::Greeting: return "greeting";
+                case SocialInteractionKind::Question: return "question";
+                case SocialInteractionKind::PlayerHelpedBot: return "player_helped_bot";
+                case SocialInteractionKind::BotHelpedPlayer: return "bot_helped_player";
+                case SocialInteractionKind::PartyFormed: return "party_formed";
+                case SocialInteractionKind::PartyDisbanded: return "party_disbanded";
+                case SocialInteractionKind::TradeCompleted: return "trade_completed";
+                case SocialInteractionKind::SharedEncounter: return "shared_encounter";
+            }
+            return "unknown";
+        }
+
         inline std::uint64_t SocialContextHash(std::string const& value)
         {
             std::uint64_t hash = 14695981039346656037ULL;
@@ -95,6 +111,8 @@ namespace HumanLike
         std::string json = "{";
         json += "\"schema\":1";
         json += ",\"interaction\":" + std::to_string(static_cast<unsigned>(context.interaction));
+        json += ",\\"interaction_label\\":\\"" +
+            std::string(Detail::InteractionLabel(context.interaction)) + "\\"";
         json += ",\"counterparty\":" + std::to_string(static_cast<unsigned>(context.counterparty));
         json += ",\"map\":" + std::to_string(context.mapId);
         json += ",\"zone\":" + std::to_string(context.zoneId);
