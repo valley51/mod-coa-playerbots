@@ -208,3 +208,10 @@ Corrected behavior:
 This fixes a real lifecycle mismatch found during the code review. It does not
 yet prove real Ollama inference or live PARTY chat; those still require the
 local smoke test and controlled server session.
+
+- Runtime diagnostics now report both worker-result mailbox and the separate
+  world-thread advisory inbox (stored, consumed, replaced, full/expired drops,
+  rejected, and current depth). A successful provider completion that cannot
+  be retained by the advisory inbox emits a content-free warning. This avoids
+  treating "completion handler invoked" as proof that a social consumer can
+  actually read the result.
