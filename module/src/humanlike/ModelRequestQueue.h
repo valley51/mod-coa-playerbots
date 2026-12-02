@@ -43,7 +43,6 @@ namespace HumanLike
         struct RequestKey
         {
             std::uint64_t botGuid = 0;
-            std::uint64_t botGuid = 0;
             std::uint64_t contextKey = 0;
             ModelTask task = ModelTask::DialogueCandidate;
             ModelLocale locale = ModelLocale::EnUS;
@@ -70,6 +69,7 @@ namespace HumanLike
 
         struct CacheKey
         {
+            std::uint64_t botGuid = 0;
             std::uint64_t contextKey = 0;
             ModelTask task = ModelTask::DialogueCandidate;
             ModelLocale locale = ModelLocale::EnUS;
