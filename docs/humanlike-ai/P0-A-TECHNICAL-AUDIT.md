@@ -60,9 +60,20 @@ Source inspection confirms `BotAI.cpp` uses `BOT_PROFILE_SETTING = "coa.bot_prof
 
 BotAI owns its personality/runtime state; WorldBrain owns task state; Dialogue owns anti-repeat state; encounters own temporary notoriety/nemesis state; economy owns trip state. P0 must not consolidate all of these into one mega-manager. Add a small identity/profile service and event/memory contracts, while each subsystem remains owner of its own execution state.
 
-### C. Persistent social graph is not present as a general capability
+### C. Persistent social graph gap and P0-A5 implementation
 
-WorldSocial and WorldParties have useful mechanics and safety rules, but the current code does not provide a general durable relation model for acquaintance/friend/regular teammate/guild affinity/trust/conflict. Add relationship records driven by actual events. Do not infer friendship from proximity alone.
+The original audit found no general durable relationship model. P0-A5 now adds a directed bot->other relationship store driven only by observed help, accepted resurrection attempts, temporary party formation/dissolution and PvP conflict events. It does not infer affinity from proximity, shared map or common quest availability.
+
+Implementation:
+- `humanlike/RelationshipPolicy.h`: bounded affinity/trust/conflict scoring, relation tiers and seven-day decay.
+- `humanlike/RelationshipStore.h`: bounded directed cache (65,536 global / 64 per bot), restore and top-N queries.
+- `MemoryLedger.h`: relationship cache update, async upsert in the same event transaction, startup restore and hourly DB decay.
+- `2026_12_02_02_humanlike_relationship_store.sql`: additive relationship table.
+- `WorldSocial`: relationship bias only adjusts help willingness after existing `SocialRules::ShouldAssist` safety checks.
+- `WorldParties`: relationship bias only adjusts ranking/consent after all existing bot-only, same-faction, shared-quest, level, distance and group checks.
+- PvP kills involving bots add directed conflict events. Ordinary party dissolution is explicitly neutral, not betrayal.
+
+See `docs/humanlike-ai/P0-A5-RELATIONSHIP-NETWORK.md`. Both memory migration 01 and relationship migration 02 must be applied before enabling the feature. Actual core build, live DB migration/restart and scale soak remain pending.
 
 ### D. Learning must be bounded and auditable
 
