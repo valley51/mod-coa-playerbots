@@ -341,6 +341,22 @@ Provider adapters must enforce deadlines and cooperative cancellation; C++ canno
 
 GitHub Actions run `46793649730` passed the fixed-worker 1,000-request test, all HumanLike suites, MemoryLedger stub integration, world logic and Python report tests. The synthetic 1,000-request test is not a live 1,000-bot server benchmark. Existing repository scope docs still say handful of companions and need reconciliation with the user's newer 1,000+ requirement before claiming production scale support.
 
+### P0-A6-C implementation status
+
+Implemented the WorldScript runtime bridge and stale-request lifecycle integration:
+- `humanlike/ModelRuntime.h`: owns bounded request queue/mailbox, optional worker pool, explicit provider start, world-thread completion callback, second-stage result validation, delivery metrics and shutdown ordering.
+- `BotWorldScript.cpp`: initializes runtime on startup, drains at most 32 completions per WorldScript update, and stops the runtime before bot logout/teardown.
+- PlayerScript hooks cancel bot model work on logout, death and map transfer.
+- `ModelCompletion` now carries immutable request metadata required for world-thread revalidation.
+- Completion callbacks run outside queue/mailbox locks; callback exceptions are caught and counted. Consumers must resolve bot GUID again, verify context key and re-check cancellation immediately before consuming output.
+- `humanlike_model_runtime_tests.cpp` verifies provider-enabled dispatch on the caller/world thread, second-stage validation, 100 requests, cancellation of posted completions and shutdown.
+
+GitHub Actions run `46795641855` passed the runtime suite, fixed-worker 1,000-request suite, all HumanLike suites, MemoryLedger stub integration, world logic and Python report tests.
+
+Important: the module currently supplies no provider adapter and registers no completion consumer. Therefore the global runtime remains disabled, creates no worker threads and preserves curated dialogue. P0-A6-C establishes lifecycle and mailbox wiring; live model-powered dialogue is not yet enabled. Full CoA compilation and live worldserver tests remain required.
+
+See `docs/humanlike-ai/P0-A6-C-WORLD-RUNTIME-BRIDGE.md`.
+
 ## P0-A7 — Relationship persistence, rollout and migration
 
 **Goal:** Persist relationship aggregates safely. Persona remains in the existing `coa.bot_profile` PlayerSettings key; do not create a duplicate persona table.
