@@ -260,6 +260,25 @@ namespace HumanLike
             _inFlight.erase(active);
         }
 
+        std::size_t CancelAll()
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            std::size_t cancelled = _queue.size() + _inFlight.size();
+            for (ModelRequest& request : _queue)
+                request.cancellation.Cancel();
+            for (auto& [requestId, active] : _inFlight)
+            {
+                (void)requestId;
+                active.cancellation.Cancel();
+            }
+            _queue.clear();
+            _inFlight.clear();
+            _dedupe.clear();
+            _metrics.cancelled += cancelled;
+            _metrics.depth = 0;
+            return cancelled;
+        }
+
         std::size_t CancelBot(std::uint64_t botGuid)
         {
             std::lock_guard<std::mutex> lock(_mutex);
