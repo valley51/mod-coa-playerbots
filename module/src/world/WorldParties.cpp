@@ -20,6 +20,7 @@
 #include "SocialRules.h"
 #include "TC9Sidecar.h"
 #include <algorithm>
+#include <cstdint>
 #include <unordered_map>
 #include <utility>
 #include <vector>
