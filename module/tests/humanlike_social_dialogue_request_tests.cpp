@@ -21,6 +21,8 @@ int main()
     context.relationshipAffinity = 5000;
     context.relationshipTrust = 450;
     context.relationshipConflict = 20;
+    context.relationshipTier = RelationshipTier::Friend;
+    context.conversationCount = 7;
     context.interaction = SocialInteractionKind::PlayerHelpedBot;
     context.counterparty = SocialCounterpartyKind::RealPlayer;
     context.locale = ModelLocale::ZhCN;
@@ -40,6 +42,9 @@ int main()
     assert(request.contextJson.find("\"level\":80") != std::string::npos);
     assert(request.contextJson.find("\"social_initiative\":100") != std::string::npos);
     assert(request.contextJson.find("\"affinity\":1000") != std::string::npos);
+    assert(request.contextJson.find("\"relationship_tier\":\"friend\"") != std::string::npos);
+    assert(request.contextJson.find("\"social_tone\":\"friendly\"") != std::string::npos);
+    assert(request.contextJson.find("\"conversation_count\":7") != std::string::npos);
     assert(request.contextJson.find("1001") == std::string::npos);
     assert(request.contextJson.find("2002") == std::string::npos);
     assert(request.contextJson.find("name") == std::string::npos);
