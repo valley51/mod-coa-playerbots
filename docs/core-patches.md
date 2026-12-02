@@ -244,6 +244,30 @@ changes intact. If a real conflict ever does land on one of these five
 files, re-diff against the table above to re-apply just this module's half
 by hand rather than guessing.
 
+## 1.5 Current build preflight (P0-A6-M)
+
+Before attempting a full module build, run the repository's compatibility
+audit against the exact core checkout you intend to build:
+
+```bash
+python tools/check_coa_core_prereqs.py --core-root <path-to-azerothcore-wotlk-coa>
+```
+
+This checks the core APIs used by the module (bot login/query-holder,
+group/loot, chat hooks, guild/LFG access, petition hook, Ascension bridge)
+and verifies that every nested module `.h/.cpp` file has been mirrored.
+The current public CoA `main` snapshot was inspected at
+`538faa963fa7cc1b1bfd468cbf15bcbd191e77a4`: it contains the login/query
+and group-roll patches, but it does not contain all module-specific working
+tree changes listed in the historical section below. The audit intentionally
+fails rather than pretending that a standalone C++ test suite is a full
+worldserver build.
+
+The old section 3.5 below is a **2026-09-17 historical working-tree snapshot**,
+not a claim that those exact ten changes are still missing or still needed
+on every current core branch. Do not replay that table blindly. Run the
+preflight against the real checkout and inspect its current diff/status first.
+
 ## 2. Repository layout — what lives where
 
 This repo (`mod-coa-playerbots`) is the **source of truth**. None of it is
