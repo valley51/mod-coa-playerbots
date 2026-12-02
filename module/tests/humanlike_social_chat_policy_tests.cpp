@@ -38,5 +38,11 @@ int main()
     assert(gate.TryAcquire(1, 2, 17000));
     assert(!gate.TryAcquire(1, 2, 16000)); // clock rollback fails closed
 
+    assert(gate.TryAcquireIncoming(900, 1000));
+    assert(!gate.TryAcquireIncoming(900, 2000));
+    assert(gate.TryAcquireIncoming(900, 4000));
+    gate.Forget(900);
+    assert(gate.TryAcquireIncoming(900, 5000));
+
     std::cout << "HumanLike social chat policy tests passed\n";
 }
