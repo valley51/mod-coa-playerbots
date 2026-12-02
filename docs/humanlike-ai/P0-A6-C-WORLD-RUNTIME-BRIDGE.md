@@ -69,7 +69,7 @@ No Player/Map/WorldSession pointer is captured by a worker or stored in a comple
 - bot cancellation removes posted completions;
 - shutdown stops workers and clears the mailbox.
 
-GitHub Actions run `46795641855` passed the runtime test, fixed-worker 1,000-request test, all other HumanLike suites, MemoryLedger stub integration, world logic and Python report tests.
+GitHub Actions run `46796211795` passed the runtime test, fixed-worker 1,000-request test, all other HumanLike suites, MemoryLedger stub integration, world logic and Python report tests.
 
 This CI does not compile `BotWorldScript.cpp` against the full CoA core. Actual core/module build, a live server startup/shutdown test, provider adapter, request producer and dialogue consumer remain outstanding. This milestone is the world-thread bridge and lifecycle integration, not live model-powered dialogue.
 
