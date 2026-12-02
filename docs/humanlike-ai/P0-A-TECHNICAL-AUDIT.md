@@ -73,7 +73,7 @@ Implementation:
 - `WorldParties`: relationship bias only adjusts ranking/consent after all existing bot-only, same-faction, shared-quest, level, distance and group checks.
 - PvP kills involving bots add directed conflict events. Ordinary party dissolution is explicitly neutral, not betrayal.
 
-See `docs/humanlike-ai/P0-A5-RELATIONSHIP-NETWORK.md`. Both memory migration 01 and relationship migration 02 must be applied before enabling the feature. Actual core build, live DB migration/restart and scale soak remain pending.
+See `docs/humanlike-ai/P0-A5-RELATIONSHIP-NETWORK.md`. Both memory migration 01 and relationship migration 02 must be applied before enabling the feature. GitHub Actions run `46786647739` passed at commit `08d03a9f4ee832958ee64a5bde9e06eae3e64e9a`, covering six standalone HumanLike C++ suites, world logic and Python report tests. Actual core build, live DB migration/restart and scale soak remain pending.
 
 ### D. Learning must be bounded and auditable
 
