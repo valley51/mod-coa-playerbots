@@ -111,7 +111,7 @@ namespace HumanLike
             if (!_enabled)
             {
                 _initialized = true;
-                LOG_INFO("module.coa-playerbots", "HumanLike memory ledger disabled; apply dist/sql/2026_12_02_01_humanlike_memory_ledger.sql and enable CoaBots.HumanLike.Memory.Enable to activate persistence.");
+                LOG_INFO("module.coa-playerbots", "HumanLike memory ledger disabled; apply both 2026_12_02_01_humanlike_memory_ledger.sql and 2026_12_02_02_humanlike_relationship_store.sql, then enable CoaBots.HumanLike.Memory.Enable to activate persistence.");
                 return;
             }
 
