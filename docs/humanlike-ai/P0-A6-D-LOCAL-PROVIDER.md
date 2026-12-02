@@ -129,3 +129,9 @@ No production call to `ModelRuntime::Start` exists yet. This is intentional at t
 
 - The same 5-second group event gate is applied immediately before companion PARTY dispatch. If both directional model candidates complete during one world update, only the first eligible candidate can speak in that group turn window.
 - Bot-party `DialogueInteraction` memory events now use the interaction kind as their summary subject key, matching the history lookup used by the next dialogue request.
+
+### Conversation continuity aggregation
+
+- Added `MemoryLedger::ConversationCount(botGuid, otherGuid)`, which sums all persisted `DialogueInteraction` summary buckets for that directed relationship with saturating uint64 arithmetic.
+- This avoids counting only the current interaction kind (for example, greetings) and instead estimates the complete bot/player conversation history across greetings, questions, thanks and party interactions.
+- The prompt receives a derived stage only: `first_meeting`, `new_acquaintance`, `familiar`, or `regular_companion`. It is instructed not to claim specific memories that are not included in the context.
