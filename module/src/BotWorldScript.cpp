@@ -394,7 +394,9 @@ public:
         std::uint64_t const nowMs = HumanLike::ModelWorkerPool::NowMs();
         std::uint64_t const playerGuid = player->GetGUID().GetCounter();
         if (!HumanLike::GlobalSocialChatRequestGate().TryAcquireIncoming(
-            playerGuid, nowMs))
+            playerGuid, nowMs) ||
+            !HumanLike::GlobalSocialChatRequestGate().TryAcquireGroupEvent(
+                group->GetGUID().GetCounter(), nowMs))
             return;
 
         // Capture only GUID + locally classified intent. No Player/Group pointer and
