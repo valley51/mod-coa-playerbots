@@ -62,6 +62,18 @@ int main()
     assert(transport.seenUrl == config.endpoint);
     assert(transport.seenBody.find("\"stream\":false") != std::string::npos);
 
+    LocalModelConfig custom = config;
+    custom.model = "qwen2.5:3b";
+    custom.endpoint = "http://localhost:11434/api/generate";
+    LocalModelProvider customProvider(custom, transport);
+    ModelRequest familiar = MakeRequest();
+    familiar.contextJson = R"({"interaction_label":"greeting","social_tone":"friendly","relationship_tier":"friend","conversation_stage":"familiar","conversation_count":7})";
+    assert(customProvider.Generate(familiar, result) == ModelProviderStatus::Success);
+    assert(transport.seenUrl == custom.endpoint);
+    assert(transport.seenBody.find("\"model\":\"qwen2.5:3b\"") != std::string::npos);
+    assert(transport.seenBody.find("conversation_stage") != std::string::npos);
+    assert(transport.seenBody.find("regular_companion") != std::string::npos);
+
     ModelRequest chinese = MakeRequest();
     chinese.locale = ModelLocale::ZhCN;
     assert(provider.Generate(chinese, result) == ModelProviderStatus::Success);
