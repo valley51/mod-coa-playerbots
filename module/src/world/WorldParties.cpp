@@ -1,6 +1,8 @@
 #include "engine/BotDebugLog.h"
 #include "WorldParties.h"
 #include "humanlike/MemoryLedger.h"
+#include "humanlike/ModelRuntime.h"
+#include "humanlike/SocialDialogueRequest.h"
 #include "BotAI.h"
 #include "CellImpl.h"
 #include "DatabaseEnv.h"
@@ -241,6 +243,42 @@ namespace
         *out = &def;
         return true;
     }
+
+    void QueuePartyDialogue(Player* bot, BrainState const& brain, Player* other)
+    {
+        if (!bot || !other || !BotAI::IsBot(bot->GetGUID()) ||
+            !BotAI::IsBot(other->GetGUID()))
+            return;
+
+        HumanLike::SocialDialogueContext context;
+        context.botGuid = bot->GetGUID().GetCounter();
+        context.counterpartyGuid = other->GetGUID().GetCounter();
+        context.nowMs = HumanLike::ModelWorkerPool::NowMs();
+        context.mapId = bot->GetMapId();
+        context.zoneId = bot->GetZoneId();
+        context.botLevel = bot->GetLevel();
+        context.sociability = static_cast<std::uint8_t>(
+            std::min<unsigned>(100, brain.persona.sociability));
+        context.interaction = HumanLike::SocialInteractionKind::PartyFormed;
+        context.counterparty = HumanLike::SocialCounterpartyKind::CompanionBot;
+
+        HumanLike::RelationshipRecord relationship;
+        if (HumanLike::GlobalMemoryLedger().Relationship(
+            context.botGuid, context.counterpartyGuid, relationship))
+        {
+            context.relationshipAffinity = static_cast<std::uint16_t>(
+                std::clamp(relationship.scores.affinity, 0, 1000));
+            context.relationshipTrust = static_cast<std::uint16_t>(
+                std::clamp(relationship.scores.trust, 0, 1000));
+            context.relationshipConflict = static_cast<std::uint16_t>(
+                std::clamp(relationship.scores.conflict, 0, 1000));
+        }
+
+        HumanLike::ModelRequest request;
+        if (HumanLike::BuildSocialDialogueRequest(context, request))
+            HumanLike::GlobalModelRuntime().Submit(
+                std::move(request), context.nowMs);
+    }
 }
 
 namespace WorldParties
@@ -405,6 +443,16 @@ namespace WorldParties
             HumanLike::GlobalMemoryLedger().Record(member.GetCounter(),
                 HumanLike::MemoryEventType::PartyFormed, party.questId, party.leader.GetCounter(), 1,
                 HumanLike::MemoryImportance::High);
+
+            // Queue short-lived text advice only after the real party has formed.
+            // Submit() is bounded and thread-safe; no model I/O runs on this world thread.
+            Player* memberPlayer = ObjectAccessor::FindPlayer(member);
+            BrainState* memberBrain = FindState(member);
+            if (memberPlayer && memberBrain)
+            {
+                QueuePartyDialogue(leader, state, memberPlayer);
+                QueuePartyDialogue(memberPlayer, *memberBrain, leader);
+            }
         }
         _parties.emplace(id, std::move(party));
 
