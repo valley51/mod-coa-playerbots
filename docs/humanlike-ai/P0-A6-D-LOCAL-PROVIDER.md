@@ -113,3 +113,14 @@ No production call to `ModelRuntime::Start` exists yet. This is intentional at t
 - GitHub Actions run #270 passed on the current human-chat flow source tip `9fa8d0b21ed9899a87c1127c757671028eb8c7a2` on Ubuntu/GCC and Windows/MSVC.
 - The run includes the social chat policy and pending queue suites, in addition to the existing HumanLike, world logic and Python regression suites.
 - This remains standalone verification; it is not a full CoA core/module build or a live party chat integration test.
+
+## P0-A6-L1–L4 — relationship-aware dialogue and group turn-taking
+
+- Extend the privacy-minimized social context with relationship tier, derived social tone and bounded prior conversation count.
+- Tone is deterministic and grounded in existing fields: Rival -> cautious; Trusted -> warm; Friend -> friendly; low sociability -> reserved; high sociability -> outgoing; otherwise polite. No unsupported personality traits are invented.
+- Conversation count is read from the existing MemoryLedger summary keyed by bot, counterparty and interaction kind. It is capped at 1,000 before prompt serialization.
+- Apply the same relationship tier/history context to both player-facing replies and bot-party dialogue requests.
+- Add a thread-safe bounded per-group event cooldown (5 seconds) to the social chat gate, alongside existing per-player and per-bot/player cooldowns. This reduces multiple companion replies to rapid successive messages in the same group.
+- Prompt explicitly instructs the model to use relationship tier and social tone, and to avoid repeating a first-meeting greeting when prior interaction count is non-zero.
+- Added request-builder tests for friend/familiar/reserved/warm/cautious tone mapping and prior conversation count; policy tests cover per-group turn cooldown.
+- The model still receives only coarse intent and allow-listed context, not the player's raw chat. Therefore the system can personalize greetings/thanks/acknowledgements but cannot answer arbitrary factual questions from message semantics yet.
