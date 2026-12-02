@@ -124,6 +124,7 @@ namespace
                     bot->GetGroup()->GetMemberGroup(human->GetGUID()))
             {
                 HumanLike::GlobalSocialChatPendingQueue().Forget(pending.botGuid);
+                HumanLike::GlobalSocialChatPendingQueue().Forget(pending.playerGuid);
                 continue;
             }
 
@@ -360,7 +361,10 @@ public:
         // The raw human message is deliberately not copied into the model request.
         // Only the locally classified intent and bounded relationship/game context
         // are submitted to the worker pool.
-        if (!HumanLike::GlobalModelRuntime().Submit(std::move(request), nowMs))
+        HumanLike::ModelEnqueueResult const enqueueResult =
+            HumanLike::GlobalModelRuntime().Submit(std::move(request), nowMs);
+        if (enqueueResult != HumanLike::ModelEnqueueResult::Queued &&
+            enqueueResult != HumanLike::ModelEnqueueResult::Coalesced)
             return;
 
         HumanLike::PendingHumanChatResponse pending;
