@@ -169,6 +169,11 @@ build is successful.
 
 ### 3. Deploy the binary and config
 
+The PowerShell examples below are specifically for deploying to a Windows
+CoA repack. They are not part of the macOS development/build workflow above.
+For a macOS-hosted server, use the generated `build/bin/worldserver` and
+the config/database paths from that macOS core checkout instead.
+
 ```powershell
 Copy-Item -Path "<core-checkout>\build\bin\worldserver.exe" `
           -Destination "<repack>\Core\worldserver.exe" -Force
