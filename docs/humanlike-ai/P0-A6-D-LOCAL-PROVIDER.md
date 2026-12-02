@@ -35,3 +35,13 @@ Windows uses WinHTTP with `WINHTTP_ACCESS_TYPE_NO_PROXY`; Linux uses non-blockin
 3. POSIX mock-server integration currently asserts the 150ms timeout result. Windows integration verifies delayed responses and truncated-body rejection. A strict Windows receive-timeout assertion remains a separate gate because the hosted WinHTTP delayed-response test was nondeterministic.
 4. Run a real Ollama smoke test on a developer machine with the model service installed.
 5. Full CoA build and staged live load tests remain separate production gates.
+
+## Runtime integration audit (next milestone)
+
+The current module lifecycle already calls:
+- `GlobalModelRuntime().Initialize()` from `BotWorldScript::OnStartup`;
+- `GlobalModelRuntime().Update(..., 32)` from `BotWorldScript::OnUpdate`;
+- `GlobalModelRuntime().Shutdown()` from `BotWorldScript::OnShutdown`;
+- `CancelBot` on bot logout, death and map change.
+
+No production call to `ModelRuntime::Start` exists yet. This is intentional at this gate: adding a running provider without a defined, useful completion consumer would spend inference resources while discarding output. The next runtime milestone must introduce a disabled-by-default configuration, an explicit bounded consumer for advisory results, and lifecycle tests before enabling any provider. It must not attach model output to combat, movement, target selection, loot or other authoritative game mutations.
