@@ -124,9 +124,6 @@ namespace HumanLike
                 return ModelEnqueueResult::Invalid;
             }
 
-            if (!ProviderAllowedLocked(nowMs))
-                return ModelEnqueueResult::CircuitOpen;
-
             RequestKey const key{request.botGuid, request.contextKey, request.task, request.locale};
             auto existing = _dedupe.find(key);
             if (existing != _dedupe.end())
@@ -185,6 +182,13 @@ namespace HumanLike
             if (_queue.empty())
             {
                 _metrics.depth = 0;
+                return false;
+            }
+            // Reserve the single half-open probe only when a worker is about to take work,
+            // never when a producer merely enqueues a request.
+            if (!ProviderAllowedLocked(nowMs))
+            {
+                _metrics.depth = _queue.size();
                 return false;
             }
 
@@ -256,18 +260,6 @@ namespace HumanLike
             }
             out = found->second.result;
             ++_metrics.cacheHits;
-            return true;
-        }
-
-        bool CachePut(ModelResult result, std::uint64_t nowMs, std::uint64_t ttlMs)
-        {
-            if (!ttlMs || result.expiresAtMs <= nowMs)
-                return false;
-            std::lock_guard<std::mutex> lock(_mutex);
-            CacheKey const key{result.requestId, result.task, result.locale};
-            // Cache identity is supplied by CachePutForContext below; this overload is retained
-            // only for callers whose request ID is also their immutable context key.
-            PutCacheLocked(key, std::move(result), nowMs, ttlMs);
             return true;
         }
 
