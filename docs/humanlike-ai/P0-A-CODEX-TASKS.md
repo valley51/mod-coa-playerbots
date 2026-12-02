@@ -351,7 +351,7 @@ Implemented the WorldScript runtime bridge and stale-request lifecycle integrati
 - Completion callbacks run outside queue/mailbox locks; callback exceptions are caught and counted. Consumers must resolve bot GUID again, verify context key and re-check cancellation immediately before consuming output.
 - `humanlike_model_runtime_tests.cpp` verifies provider-enabled dispatch on the caller/world thread, second-stage validation, 100 requests, cancellation of posted completions and shutdown.
 
-GitHub Actions run `46795641855` passed the runtime suite, fixed-worker 1,000-request suite, all HumanLike suites, MemoryLedger stub integration, world logic and Python report tests.
+GitHub Actions run `46796211795` passed the runtime suite, fixed-worker 1,000-request suite, all HumanLike suites, MemoryLedger stub integration, world logic and Python report tests.
 
 Important: the module currently supplies no provider adapter and registers no completion consumer. Therefore the global runtime remains disabled, creates no worker threads and preserves curated dialogue. P0-A6-C establishes lifecycle and mailbox wiring; live model-powered dialogue is not yet enabled. Full CoA compilation and live worldserver tests remain required.
 
