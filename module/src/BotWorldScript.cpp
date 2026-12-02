@@ -98,7 +98,8 @@ namespace
 {
     void ProcessPendingHumanChatResponses()
     {
-        if (!HumanLike::GlobalModelRuntime().IsEnabled())
+        if (!HumanLike::GlobalModelRuntime().IsEnabled() ||
+            !sConfigMgr->GetOption<bool>("CoaBots.HumanLike.SocialChat.Enable", false))
             return;
 
         std::uint64_t const nowMs = HumanLike::ModelWorkerPool::NowMs();
@@ -269,7 +270,8 @@ public:
     {
         if (!player || !group || !player->GetSession() ||
             !sBotMgr->BotsEnabled() ||
-            !HumanLike::GlobalModelRuntime().IsEnabled())
+            !HumanLike::GlobalModelRuntime().IsEnabled() ||
+            !sConfigMgr->GetOption<bool>("CoaBots.HumanLike.SocialChat.Enable", false))
             return;
 
         if (type != CHAT_MSG_PARTY && type != CHAT_MSG_PARTY_LEADER)
