@@ -281,6 +281,17 @@ Acceptance:
 - decay/retention test;
 - no relation score can bypass safety policy.
 
+### P0-A6 implementation status
+
+Implemented as a provider-neutral, standard-library-only contract; no model vendor SDK, API key, endpoint, network call, runtime worker or new world-thread dependency is introduced:
+- `humanlike/ModelProvider.h`: task/locale/priority enums, bounded request/result DTOs, shared cancellation token and worker-only `IModelProvider` interface.
+- `humanlike/ModelRequestQueue.h`: bounded 1,024-request queue, priority dequeue, bot-scoped dedupe including in-flight requests, cancellation, 2,048-entry bot-scoped TTL cache and provider circuit breaker (3 failures / 30s / one half-open probe).
+- `humanlike/ModelResultValidator.h`: request/task/locale/lifetime checks, text-only output, task-specific byte caps, control/markup rejection and confidence bounds.
+- `humanlike_model_contract_tests.cpp`: fake-provider tests for success, timeout, provider outage, malformed outputs, queue full, duplicate requests, expiry, cache isolation/TTL, cancellation and circuit-breaker behavior.
+- CI and MSVC test runner include the model contract suite.
+
+No provider is enabled; existing curated dialogue remains the only runtime path. See `docs/humanlike-ai/P0-A6-MODEL-PROVIDER-CONTRACT.md`. Full CoA build, live provider worker integration, local/cloud SDK tests and end-to-end dialogue delivery are not part of this contract-only milestone.
+
 ## P0-A6 — Async ModelProvider boundary (contract only)
 
 **Goal:** Prepare local model + GPT/Claude support without introducing runtime dependency.
