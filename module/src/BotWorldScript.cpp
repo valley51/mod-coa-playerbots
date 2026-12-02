@@ -147,14 +147,8 @@ namespace
                         continue;
                     std::uint8_t const sociability = static_cast<std::uint8_t>(
                         std::min<unsigned>(100, candidateBrain->persona.sociability));
-                    if (!HumanLike::ShouldBotRespondToHumanChat(
-                        HumanLike::HumanChatIntent::Question, sociability))
-                    {
-                        // Thanks/greeting/help intent is already captured in pending;
-                        // the common eligibility threshold is the same for each intent.
-                        if (sociability < 20)
-                            continue;
-                    }
+                    if (sociability < 20)
+                        continue;
 
                     if (!bot || sociability > selectedSociability ||
                         (sociability == selectedSociability &&
@@ -383,98 +377,19 @@ public:
         if (intent == HumanLike::HumanChatIntent::Ignore)
             return;
 
-        Player* selectedBot = nullptr;
-        WorldBrainInternal::BrainState* selectedBrain = nullptr;
-        std::uint8_t selectedSociability = 0;
-        uint64 const playerGuid = player->GetGUID().GetCounter();
-
-        // At most one companion answers a human message. Prefer the most sociable
-        // eligible bot in the sender's subgroup; ties are resolved by GUID.
-        for (GroupReference* itr = group->GetFirstMember(); itr; itr = itr->next())
-        {
-            Player* candidate = itr->GetSource();
-            if (!candidate || candidate == player || !candidate->IsInWorld() ||
-                !candidate->IsAlive() || candidate->IsInCombat() ||
-                candidate->GetMap() != player->GetMap() ||
-                group->GetMemberGroup(candidate->GetGUID()) !=
-                    group->GetMemberGroup(player->GetGUID()) ||
-                !candidate->GetSession() ||
-                !BotMgr::IsBotAccountId(candidate->GetSession()->GetAccountId()))
-                continue;
-
-            WorldBrainInternal::BrainState* brain =
-                WorldBrainInternal::FindState(candidate->GetGUID());
-            if (!brain)
-                continue;
-
-            std::uint8_t const sociability = static_cast<std::uint8_t>(
-                std::min<unsigned>(100, brain->persona.sociability));
-            if (!HumanLike::ShouldBotRespondToHumanChat(intent, sociability))
-                continue;
-
-            if (!selectedBot || sociability > selectedSociability ||
-                (sociability == selectedSociability &&
-                    candidate->GetGUID() < selectedBot->GetGUID()))
-            {
-                selectedBot = candidate;
-                selectedBrain = brain;
-                selectedSociability = sociability;
-            }
-        }
-
-        if (!selectedBot || !selectedBrain)
-            return;
-
         std::uint64_t const nowMs = HumanLike::ModelWorkerPool::NowMs();
-        std::uint64_t const botGuid = selectedBot->GetGUID().GetCounter();
-        if (!HumanLike::GlobalSocialChatRequestGate().TryAcquire(
-            botGuid, playerGuid, nowMs))
+        std::uint64_t const playerGuid = player->GetGUID().GetCounter();
+        if (!HumanLike::GlobalSocialChatRequestGate().TryAcquireIncoming(
+            playerGuid, nowMs))
             return;
 
-        HumanLike::SocialDialogueContext context;
-        context.botGuid = botGuid;
-        context.counterpartyGuid = playerGuid;
-        context.nowMs = nowMs;
-        context.mapId = selectedBot->GetMapId();
-        context.zoneId = selectedBot->GetZoneId();
-        context.botLevel = selectedBot->GetLevel();
-        context.sociability = selectedSociability;
-        context.interaction = HumanLike::ToSocialInteraction(intent);
-        context.counterparty = HumanLike::SocialCounterpartyKind::RealPlayer;
-        context.locale = HumanLike::ModelLocale::EnUS;
-
-        HumanLike::RelationshipRecord relationship;
-        if (HumanLike::GlobalMemoryLedger().Relationship(
-            botGuid, playerGuid, relationship))
-        {
-            context.relationshipAffinity = static_cast<std::uint16_t>(
-                std::clamp(relationship.scores.affinity, 0, 100));
-            context.relationshipTrust = static_cast<std::uint16_t>(
-                std::clamp(relationship.scores.trust, 0, 100));
-            context.relationshipConflict = static_cast<std::uint16_t>(
-                std::clamp(relationship.scores.conflict, 0, 100));
-        }
-
-        HumanLike::ModelRequest request;
-        if (!HumanLike::BuildSocialDialogueRequest(context, request))
-            return;
-
-        // The raw human message is deliberately not copied into the model request.
-        // Only the locally classified intent and bounded relationship/game context
-        // are submitted to the worker pool.
-        HumanLike::ModelEnqueueResult const enqueueResult =
-            HumanLike::GlobalModelRuntime().Submit(std::move(request), nowMs);
-        if (enqueueResult != HumanLike::ModelEnqueueResult::Queued &&
-            enqueueResult != HumanLike::ModelEnqueueResult::Coalesced)
-            return;
-
+        // Capture only GUID + locally classified intent. No Player/Group pointer and
+        // no raw chat text crosses into the world-thread queue or model prompt.
         HumanLike::PendingHumanChatResponse pending;
-        pending.botGuid = selectedBot->GetGUID();
         pending.playerGuid = player->GetGUID();
-        pending.interaction = context.interaction;
-        pending.expiresAtMs = context.nowMs + 4000;
+        pending.interaction = HumanLike::ToSocialInteraction(intent);
+        pending.expiresAtMs = nowMs + 8000;
         HumanLike::GlobalSocialChatPendingQueue().Push(pending);
-
     }
 
     void OnPlayerLogout(Player* player) override
