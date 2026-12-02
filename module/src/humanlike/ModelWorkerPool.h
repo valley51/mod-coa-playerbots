@@ -1,0 +1,278 @@
+#ifndef COA_PLAYERBOTS_HUMANLIKE_MODEL_WORKER_POOL_H
+#define COA_PLAYERBOTS_HUMANLIKE_MODEL_WORKER_POOL_H
+
+#include "humanlike/ModelRequestQueue.h"
+#include "humanlike/ModelResultMailbox.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <exception>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <utility>
+#include <vector>
+
+namespace HumanLike
+{
+    struct ModelWorkerPoolMetrics
+    {
+        std::uint64_t started = 0;
+        std::uint64_t completed = 0;
+        std::uint64_t providerSuccess = 0;
+        std::uint64_t providerFailures = 0;
+        std::uint64_t invalidResults = 0;
+        std::uint64_t cancelled = 0;
+        std::uint64_t mailboxDrops = 0;
+        std::uint64_t providerExceptions = 0;
+        std::size_t workerCount = 0;
+        std::size_t activeWorkers = 0;
+        bool running = false;
+    };
+
+    // Fixed-size worker pool. Each worker owns exactly one provider instance;
+    // provider SDKs are not assumed thread-safe. No worker is created per bot.
+    class ModelWorkerPool
+    {
+    public:
+        static constexpr std::size_t MAX_WORKERS = 16;
+        static constexpr std::uint32_t IDLE_WAIT_MS = 50;
+
+        ModelWorkerPool(
+            ModelRequestQueue& requests,
+            ModelResultMailbox& results,
+            std::vector<std::unique_ptr<IModelProvider>> providers)
+            : _requests(requests), _results(results), _providers(std::move(providers))
+        {
+        }
+
+        ~ModelWorkerPool()
+        {
+            Stop();
+        }
+
+        ModelWorkerPool(ModelWorkerPool const&) = delete;
+        ModelWorkerPool& operator=(ModelWorkerPool const&) = delete;
+
+        bool Start()
+        {
+            std::lock_guard<std::mutex> lifecycle(_lifecycleMutex);
+            if (_started.load(std::memory_order_acquire))
+                return true;
+            if (_providers.empty() || _providers.size() > MAX_WORKERS)
+                return false;
+
+            _stopping.store(false, std::memory_order_release);
+            try
+            {
+                for (auto& provider : _providers)
+                {
+                    if (!provider)
+                        throw std::invalid_argument("Model worker provider is null");
+                    _threads.emplace_back(
+                        [this, ownedProvider = std::move(provider)]() mutable
+                        {
+                            WorkerLoop(std::move(ownedProvider));
+                        });
+                }
+            }
+            catch (...)
+            {
+                _stopping.store(true, std::memory_order_release);
+                _workAvailable.notify_all();
+                for (std::thread& thread : _threads)
+                    if (thread.joinable())
+                        thread.join();
+                _threads.clear();
+                return false;
+            }
+
+            _started.store(true, std::memory_order_release);
+            return true;
+        }
+
+        ModelEnqueueResult Submit(ModelRequest request, std::uint64_t nowMs)
+        {
+            if (!_started.load(std::memory_order_acquire) ||
+                _stopping.load(std::memory_order_acquire))
+                return ModelEnqueueResult::Invalid;
+
+            ModelEnqueueResult const result = _requests.Enqueue(std::move(request), nowMs);
+            if (result == ModelEnqueueResult::Queued)
+                _workAvailable.notify_one();
+            return result;
+        }
+
+        // Cancels queued and in-flight requests, then joins the fixed worker set.
+        // Provider adapters MUST enforce request.deadlineAtMs and cooperate with
+        // ModelCancellation; C++ cannot safely kill a thread blocked in an SDK.
+        void Stop()
+        {
+            std::lock_guard<std::mutex> lifecycle(_lifecycleMutex);
+            if (!_started.load(std::memory_order_acquire) && _threads.empty())
+                return;
+
+            _stopping.store(true, std::memory_order_release);
+            _requests.CancelAll();
+            _workAvailable.notify_all();
+
+            for (std::thread& thread : _threads)
+                if (thread.joinable())
+                    thread.join();
+            _threads.clear();
+            _started.store(false, std::memory_order_release);
+        }
+
+        bool IsRunning() const
+        {
+            return _started.load(std::memory_order_acquire) &&
+                !_stopping.load(std::memory_order_acquire);
+        }
+
+        std::size_t WorkerCount() const { return _threads.size(); }
+
+        ModelWorkerPoolMetrics Metrics() const
+        {
+            std::lock_guard<std::mutex> lock(_metricsMutex);
+            ModelWorkerPoolMetrics result = _metrics;
+            result.workerCount = _threads.size();
+            result.activeWorkers = _activeWorkers.load(std::memory_order_relaxed);
+            result.running = IsRunning();
+            return result;
+        }
+
+        static std::uint64_t NowMs()
+        {
+            using namespace std::chrono;
+            return static_cast<std::uint64_t>(
+                duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+        }
+
+    private:
+        void WorkerLoop(std::unique_ptr<IModelProvider> provider)
+        {
+            {
+                std::lock_guard<std::mutex> lock(_metricsMutex);
+                ++_metrics.started;
+            }
+
+            while (!_stopping.load(std::memory_order_acquire))
+            {
+                ModelRequest request;
+                if (!_requests.TakeNext(NowMs(), request))
+                {
+                    std::unique_lock<std::mutex> lock(_waitMutex);
+                    _workAvailable.wait_for(lock, std::chrono::milliseconds(IDLE_WAIT_MS),
+                        [this]
+                        {
+                            return _stopping.load(std::memory_order_acquire);
+                        });
+                    continue;
+                }
+
+                _activeWorkers.fetch_add(1, std::memory_order_relaxed);
+                ModelResult result;
+                ModelProviderStatus status = ModelProviderStatus::InternalError;
+                bool providerException = false;
+                try
+                {
+                    status = provider->Generate(request, result);
+                }
+                catch (...)
+                {
+                    status = ModelProviderStatus::InternalError;
+                    providerException = true;
+                }
+
+                std::uint64_t const completedAt = NowMs();
+                bool const cancelled = request.cancellation.IsCancelled() ||
+                    status == ModelProviderStatus::Cancelled ||
+                    _stopping.load(std::memory_order_acquire);
+
+                if (cancelled)
+                {
+                    status = ModelProviderStatus::Cancelled;
+                    std::lock_guard<std::mutex> lock(_metricsMutex);
+                    ++_metrics.cancelled;
+                }
+                else if (status == ModelProviderStatus::Success)
+                {
+                    ModelValidationResult const validation =
+                        ValidateModelResult(request, result, completedAt);
+                    if (!validation)
+                    {
+                        status = ModelProviderStatus::InvalidRequest;
+                        std::lock_guard<std::mutex> lock(_metricsMutex);
+                        ++_metrics.invalidResults;
+                    }
+                }
+
+                if (!cancelled)
+                {
+                    ModelCompletion completion;
+                    completion.botGuid = request.botGuid;
+                    completion.contextKey = request.contextKey;
+                    completion.completedAtMs = completedAt;
+                    completion.status = status;
+                    if (status == ModelProviderStatus::Success)
+                        completion.result = result;
+
+                    bool const posted = _results.TryPost(std::move(completion));
+                    {
+                        std::lock_guard<std::mutex> lock(_metricsMutex);
+                        if (posted)
+                            ++_metrics.completed;
+                        else
+                            ++_metrics.mailboxDrops;
+                        if (providerException)
+                            ++_metrics.providerExceptions;
+                    }
+
+                    if (status == ModelProviderStatus::Success && posted)
+                    {
+                        _requests.CachePutForContext(request, std::move(result),
+                            completedAt, DEFAULT_RESULT_CACHE_TTL_MS);
+                        _requests.ReportProviderSuccess();
+                        std::lock_guard<std::mutex> lock(_metricsMutex);
+                        ++_metrics.providerSuccess;
+                    }
+                    else if (status != ModelProviderStatus::Cancelled)
+                    {
+                        _requests.ReportProviderFailure(completedAt);
+                        std::lock_guard<std::mutex> lock(_metricsMutex);
+                        ++_metrics.providerFailures;
+                    }
+                }
+
+                _requests.Complete(request.requestId);
+                _activeWorkers.fetch_sub(1, std::memory_order_relaxed);
+            }
+
+            {
+                std::lock_guard<std::mutex> lock(_metricsMutex);
+                ++_metrics.started;
+            }
+        }
+
+        static constexpr std::uint64_t DEFAULT_RESULT_CACHE_TTL_MS = 30000;
+
+        ModelRequestQueue& _requests;
+        ModelResultMailbox& _results;
+        std::vector<std::unique_ptr<IModelProvider>> _providers;
+        std::vector<std::thread> _threads;
+        std::atomic_bool _stopping{false};
+        std::atomic_bool _started{false};
+        std::atomic_size_t _activeWorkers{0};
+        mutable std::mutex _lifecycleMutex;
+        mutable std::mutex _metricsMutex;
+        std::mutex _waitMutex;
+        std::condition_variable _workAvailable;
+        ModelWorkerPoolMetrics _metrics;
+    };
+}
+
+#endif // COA_PLAYERBOTS_HUMANLIKE_MODEL_WORKER_POOL_H
