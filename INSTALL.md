@@ -82,6 +82,23 @@ deletes destination files, and reports whether the mirror is stale. CMake
 auto-discovers files under `modules/<name>/src`, but you must re-run CMake
 configure after adding a new source file.
 
+Before compiling, check the target core's required API patches:
+
+```bash
+# Dry-run the narrow AscensionClassService bridge patch:
+python mod-coa-playerbots/tools/apply_coa_core_bridge.py --core-root azerothcore-wotlk-coa
+# Apply only after reviewing the target checkout:
+python mod-coa-playerbots/tools/apply_coa_core_bridge.py --core-root azerothcore-wotlk-coa --apply
+
+# Verify all required core APIs and the recursive module mirror:
+python mod-coa-playerbots/tools/check_coa_core_prereqs.py --core-root azerothcore-wotlk-coa
+```
+
+The preflight intentionally fails when historical module-specific core changes
+(such as Guild/LFG/petition hooks) are absent. Reconcile those against the
+exact core checkout's existing diff; do not blindly replay the historical
+patch table in `docs/core-patches.md`.
+
 ### 2. Build
 
 From the core checkout, run whatever CMake+Ninja build you normally use for
