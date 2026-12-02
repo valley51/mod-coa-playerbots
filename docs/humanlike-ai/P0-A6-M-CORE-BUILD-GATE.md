@@ -1,5 +1,13 @@
 # P0-A6-M — CoA full-build gate
 
+## Primary development environment
+
+macOS is the primary development and full-build environment. The project now
+has an Apple Clang CI job covering the standalone HumanLike, social dialogue,
+POSIX HTTP transport/integration, world logic and Python regression suites.
+Windows/MSVC remains a compatibility CI job only; no Windows development
+machine or Visual Studio workflow is required.
+
 ## Current result
 
 **Full CoA module/worldserver build: NOT RUN.** The GitHub Actions workflow in
