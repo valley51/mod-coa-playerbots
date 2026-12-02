@@ -45,6 +45,13 @@ jobs:
             "$BUILD_DIR/$test"
           done
 
+          echo "== humanlike_memory_ledger_stub_tests =="
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror \
+            -I module/tests/memory_ledger_stub -I module/src \
+            module/tests/humanlike_memory_ledger_stub_tests.cpp \
+            -o "$BUILD_DIR/humanlike_memory_ledger_stub_tests"
+          "$BUILD_DIR/humanlike_memory_ledger_stub_tests"
+
       - name: Run open-world pure logic regression tests
         run: |
           g++ -std=c++20 -O1 -Wall -Wextra \
