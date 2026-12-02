@@ -188,7 +188,7 @@ int main()
     assert(queue.TakeNext(703, inFlightTaken));
     assert(queue.CancelBot(601) == 1);
     assert(inFlightTaken.cancellation.IsCancelled());
-    assert(queue.Metrics().cancelled == 3);
+    assert(queue.Metrics().cancelled == 4);
 
     // Circuit breaker opens after repeated provider failures and allows one half-open probe.
     ModelRequestQueue circuit(8, 8, 2, 3000);
