@@ -114,3 +114,27 @@ Transport hardening in this pass:
 
 CI adds a lowercase-header integration case and redirect rejection. These
 remain mock-server tests, not a claim of real Ollama model inference.
+
+### Local model smoke-test utility
+
+After installing Ollama and pulling the configured model on the Windows host,
+run a synthetic-only smoke test from the module repository:
+
+```powershell
+ollama pull llama3.2:3b
+python tools/smoke_test_ollama.py --endpoint http://127.0.0.1:11434/api/generate --model llama3.2:3b
+```
+
+To test another local model, change `--model` and use the same tag in
+`CoaBots.HumanLike.Model.Name`. The script:
+
+1. Refuses non-loopback endpoints and disables proxy discovery.
+2. Calls `/api/tags` to confirm the model tag is installed.
+3. Sends only a fixed synthetic prompt (no player, account, character or chat data).
+4. Requires the model to echo `COA_LOCAL_MODEL_OK`.
+5. Reports the selected model and inference latency.
+
+A successful smoke test verifies that the local Ollama service can answer a
+small request. It does not prove that the worldserver C++ transport, worker
+pool, game-thread delivery or real player chat integration works; those remain
+separate acceptance gates.
