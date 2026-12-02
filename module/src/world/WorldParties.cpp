@@ -246,8 +246,7 @@ namespace
 
     void QueuePartyDialogue(Player* bot, BrainState const& brain, Player* other)
     {
-        if (!bot || !other || !BotAI::IsBot(bot->GetGUID()) ||
-            !BotAI::IsBot(other->GetGUID()))
+        if (!bot || !other)
             return;
 
         HumanLike::SocialDialogueContext context;
