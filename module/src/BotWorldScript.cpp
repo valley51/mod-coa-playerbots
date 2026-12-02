@@ -204,6 +204,17 @@ public:
 
         if (Player* victimPlayer = victim->ToPlayer())
         {
+            bool const killerIsBot = BotMgr::IsBotAccountId(player->GetSession()->GetAccountId());
+            bool const victimIsBot = BotMgr::IsBotAccountId(victimPlayer->GetSession()->GetAccountId());
+            if (killerIsBot)
+                HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
+                    HumanLike::MemoryEventType::PvPConflict, 0, victimPlayer->GetGUID().GetCounter(), 1,
+                    HumanLike::MemoryImportance::Critical);
+            if (victimIsBot)
+                HumanLike::GlobalMemoryLedger().Record(victimPlayer->GetGUID().GetCounter(),
+                    HumanLike::MemoryEventType::PvPConflict, 0, player->GetGUID().GetCounter(), 1,
+                    HumanLike::MemoryImportance::Critical);
+
             BotMgr::KillEvent pvpEvent;
             pvpEvent.killer = player->GetGUID();
             pvpEvent.victim = victimPlayer->GetGUID();
