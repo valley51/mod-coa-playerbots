@@ -219,6 +219,7 @@ namespace HumanLike
                     completion.contextKey = request.contextKey;
                     completion.completedAtMs = completedAt;
                     completion.status = status;
+                    completion.cancellation = request.cancellation;
                     if (status == ModelProviderStatus::Success)
                         completion.result = result;
 
