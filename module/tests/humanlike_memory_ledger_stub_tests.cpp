@@ -19,9 +19,10 @@ int main()
     ledger.Record(1001, MemoryEventType::PlayerHelped, 0, 2002, 1, MemoryImportance::High);
 
     auto recent = ledger.Recent(1001);
-    assert(recent.size() == 2);
+    assert(recent.size() == 3);
     assert(recent[0].type == MemoryEventType::TaskStarted);
     assert(recent[1].type == MemoryEventType::TaskCompleted);
+    assert(recent[2].type == MemoryEventType::PlayerHelped);
 
     // First update submits a non-blocking async transaction; the next update polls its callback.
     ledger.Update(1000);
