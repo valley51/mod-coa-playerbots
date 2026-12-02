@@ -63,19 +63,24 @@ built and a working CoA repack (auth DB, characters DB, world DB, a
 ### 1. Register the module with the core
 
 The module source lives at `mod-coa-playerbots/module/src` in this repo. The
-core build expects it under `azerothcore-wotlk-coa/modules/mod-coa-playerbots/src`
-— either clone this repo there directly, or (the workflow this project
-actually uses day to day, since the two live in separate git repos) mirror
-the files across after every edit:
+core build expects it under
+`azerothcore-wotlk-coa/modules/mod-coa-playerbots/src`. The source tree
+contains nested directories (`humanlike/`, `world/`, `engine/`, etc.), so
+a root-only `cp *.h/*.cpp` command silently omits required files.
+
+Use the repository's recursive, non-destructive mirror utility after every
+module source edit:
 
 ```bash
-cp mod-coa-playerbots/module/src/*.h  azerothcore-wotlk-coa/modules/mod-coa-playerbots/src/
-cp mod-coa-playerbots/module/src/*.cpp azerothcore-wotlk-coa/modules/mod-coa-playerbots/src/
+python mod-coa-playerbots/tools/mirror_coa_module.py --core-root azerothcore-wotlk-coa
+# Verify the mirror without changing it:
+python mod-coa-playerbots/tools/mirror_coa_module.py --core-root azerothcore-wotlk-coa --check
 ```
 
-CMake picks up any file already present under `modules/mod-coa-playerbots/src`
-automatically on the next configure — no `CMakeLists.txt` changes needed for
-a new `.cpp`/`.h` pair using the existing naming pattern.
+The utility preserves subdirectories, copies C++ source/header files, never
+deletes destination files, and reports whether the mirror is stale. CMake
+auto-discovers files under `modules/<name>/src`, but you must re-run CMake
+configure after adding a new source file.
 
 ### 2. Build
 
