@@ -23,7 +23,7 @@ namespace
         request.priority = priority;
         request.deadlineAtMs = deadline;
         request.contextJson = R"({"zone":12,"role":"healer","recent_event":"helped"})";
-        request.maxResponseChars = 240;
+        request.maxResponseBytes = 240;
         return request;
     }
 
@@ -118,11 +118,11 @@ int main()
     assert(queue.TakeNext(301, cacheTaken));
     ModelResult cacheResult = MakeResult(cacheTaken);
     cacheResult.expiresAtMs = 1200;
-    assert(queue.CachePutForContext(cacheResult, cacheTaken.contextKey, 400, 500));
+    assert(queue.CachePutForContext(cacheTaken, cacheResult, 400, 500));
     ModelResult cached;
-    assert(queue.CacheGet(cacheTaken.task, cacheTaken.locale, 444, 500, cached));
+    assert(queue.CacheGet(cacheTaken.botGuid, cacheTaken.task, cacheTaken.locale, 444, 500, cached));
     assert(cached.text == cacheResult.text);
-    assert(!queue.CacheGet(cacheTaken.task, cacheTaken.locale, 444, 1000, cached));
+    assert(!queue.CacheGet(cacheTaken.botGuid, cacheTaken.task, cacheTaken.locale, 444, 1000, cached));
 
     // Expired and cancelled requests are discarded before dispatch.
     ModelRequest expired = MakeRequest(500, 5, ModelTask::DialogueCandidate, ModelPriority::Normal, 600);
