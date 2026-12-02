@@ -124,3 +124,8 @@ No production call to `ModelRuntime::Start` exists yet. This is intentional at t
 - Prompt explicitly instructs the model to use relationship tier and social tone, and to avoid repeating a first-meeting greeting when prior interaction count is non-zero.
 - Added request-builder tests for friend/familiar/reserved/warm/cautious tone mapping and prior conversation count; policy tests cover per-group turn cooldown.
 - The model still receives only coarse intent and allow-listed context, not the player's raw chat. Therefore the system can personalize greetings/thanks/acknowledgements but cannot answer arbitrary factual questions from message semantics yet.
+
+### Bot-to-bot group turn serialization
+
+- The same 5-second group event gate is applied immediately before companion PARTY dispatch. If both directional model candidates complete during one world update, only the first eligible candidate can speak in that group turn window.
+- Bot-party `DialogueInteraction` memory events now use the interaction kind as their summary subject key, matching the history lookup used by the next dialogue request.
