@@ -71,6 +71,13 @@ def main():
                         "/Fe:" + str(memory_ledger)], cwd=directory, check=True)
         subprocess.run([str(memory_ledger)], check=True)
 
+        model_contract = Path(directory) / "humanlike_model_contract_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_model_contract_tests.cpp"), "/Fe:" + str(model_contract)],
+                       cwd=directory, check=True)
+        subprocess.run([str(model_contract)], check=True)
+
         resolver = Path(directory) / "spell_resolver_tests.exe"
         subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
                         "/I" + str(module / "tests/resolver_stub"),
