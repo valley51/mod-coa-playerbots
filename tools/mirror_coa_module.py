@@ -87,7 +87,11 @@ def main() -> int:
         return 0
 
     print(f"Mirrored/updated {changed} C++ source/header file(s).")
-    if problems:\n        print("WARNING: stale destination files or symlinks need manual review:")\n        for problem in problems:\n            print(f"  - {problem}")\n    print("No destination files were deleted.")
+    if problems:
+        print("WARNING: stale destination files or symlinks need manual review:")
+        for problem in problems:
+            print(f"  - {problem}")
+    print("No destination files were deleted.")
     print("Re-run CMake configure before building if any new source file was added.")
     return 0
 
