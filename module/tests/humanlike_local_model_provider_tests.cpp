@@ -62,6 +62,11 @@ int main()
     assert(transport.seenUrl == config.endpoint);
     assert(transport.seenBody.find("\"stream\":false") != std::string::npos);
 
+    ModelRequest chinese = MakeRequest();
+    chinese.locale = ModelLocale::ZhCN;
+    assert(provider.Generate(chinese, result) == ModelProviderStatus::Success);
+    assert(transport.seenBody.find("zh-CN") != std::string::npos);
+
     LocalModelConfig disabled = config;
     disabled.enabled = false;
     LocalModelProvider disabledProvider(disabled, transport);
