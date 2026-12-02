@@ -12,11 +12,16 @@ import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 
 SYNTHETIC_PROMPT = "Reply with exactly this token and nothing else: COA_LOCAL_MODEL_OK"
 MAX_RESPONSE_BYTES = 16384
+
+
+class NoRedirectHandler(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def validate_endpoint(endpoint: str) -> tuple[str, str]:
@@ -65,7 +70,7 @@ def run_smoke_test(endpoint: str, model: str, timeout: float = 8.0) -> dict:
         raise ValueError("timeout must be between 0 and 60 seconds")
 
     # Do not inherit HTTP(S)_PROXY settings: this is a local-only diagnostic.
-    opener = build_opener(ProxyHandler({}))
+    opener = build_opener(ProxyHandler({}), NoRedirectHandler())
     tags = read_json(opener, tags_url, None, timeout)
     models = tags.get("models")
     if not isinstance(models, list):
