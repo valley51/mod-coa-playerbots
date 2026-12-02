@@ -158,3 +158,74 @@ jobs:
         run: |
           cl
           python tools/run_training_tests.py
+
+  macos-clang-tests:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure Apple Clang and Python
+        run: |
+          clang++ --version
+          cmake --version
+          ninja --version
+          python3 --version
+
+      - name: Run HumanLike and transport regression suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_DIR="$(mktemp -d)"
+          trap 'rm -rf "$BUILD_DIR"' EXIT
+          for test in \
+            humanlike_persona_tests \
+            humanlike_behavior_policy_tests \
+            humanlike_scheduler_tests \
+            humanlike_adaptive_budget_tests \
+            humanlike_memory_queue_tests \
+            humanlike_relationship_tests \
+            humanlike_model_contract_tests \
+            humanlike_model_worker_tests \
+            humanlike_model_runtime_tests \
+            humanlike_model_advisory_inbox_tests \
+            humanlike_social_dialogue_request_tests \
+            humanlike_social_dialogue_consumer_tests \
+            humanlike_social_chat_policy_tests \
+            humanlike_social_chat_pending_queue_tests \
+            humanlike_local_model_provider_tests \
+            humanlike_local_model_http_transport_tests
+          do
+            echo "== $test =="
+            clang++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
+              -I module/src "module/tests/$test.cpp" \
+              -o "$BUILD_DIR/$test"
+            "$BUILD_DIR/$test"
+          done
+
+          echo "== humanlike_memory_ledger_stub_tests =="
+          clang++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
+            -I module/tests/memory_ledger_stub -I module/src \
+            module/tests/humanlike_memory_ledger_stub_tests.cpp \
+            -o "$BUILD_DIR/humanlike_memory_ledger_stub_tests"
+          "$BUILD_DIR/humanlike_memory_ledger_stub_tests"
+
+          echo "== humanlike_local_model_http_integration_tests =="
+          clang++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
+            -I module/src module/tests/humanlike_local_model_http_integration_tests.cpp \
+            -o "$BUILD_DIR/humanlike_local_model_http_integration_tests"
+          python3 -B module/tests/test_local_model_http_integration.py \
+            --exe "$BUILD_DIR/humanlike_local_model_http_integration_tests"
+
+      - name: Run world logic and Python regression suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          clang++ -std=c++20 -O1 -Wall -Wextra \
+            -I module/tests/stub -I module/src/world -I module/src \
+            module/tests/world_logic_tests.cpp -o /tmp/world_logic_tests
+          /tmp/world_logic_tests
+          python3 -B module/tests/test_training_reports.py
+          python3 -B module/tests/test_ci_compare.py
+          python3 -B module/tests/test_coa_build_tools.py
+          python3 -B module/tests/test_ollama_smoke.py
