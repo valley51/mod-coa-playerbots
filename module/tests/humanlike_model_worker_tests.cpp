@@ -136,17 +136,23 @@ int main()
     stale.status = ModelProviderStatus::Success;
     stale.result.expiresAtMs = 10000;
     assert(staleMailbox.TryPost(stale));
+    assert(staleMailbox.CancelBot(77) == 1);
+    std::vector<ModelCompletion> staleDrain;
+    assert(staleMailbox.Drain(4, 100, staleDrain) == 0);
+
+    ModelResultMailbox cancellationMailbox(4);
+    ModelCancellation cancellationToken;
     ModelCompletion cancelled;
     cancelled.botGuid = 78;
     cancelled.status = ModelProviderStatus::Success;
     cancelled.result.expiresAtMs = 10000;
-    cancelled.cancellation.Cancel();
-    assert(staleMailbox.TryPost(cancelled));
-    std::vector<ModelCompletion> staleDrain;
-    assert(staleMailbox.Drain(4, 100, staleDrain) == 1);
-    assert(staleDrain.size() == 1);
-    assert(staleMailbox.Metrics().cancelled == 1);
-    assert(staleMailbox.CancelBot(77) == 0);
+    cancelled.cancellation = cancellationToken;
+    assert(cancellationMailbox.TryPost(cancelled));
+    cancellationToken.Cancel();
+    std::vector<ModelCompletion> cancelledDrain;
+    assert(cancellationMailbox.Drain(4, 100, cancelledDrain) == 0);
+    assert(cancelledDrain.empty());
+    assert(cancellationMailbox.Metrics().cancelled == 1);
 
     // Fixed worker count handles 1,000 unique bot requests without creating one
     // thread per bot. Provider instances are isolated one-per-worker.
