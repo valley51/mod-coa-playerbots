@@ -17,6 +17,7 @@ int main()
     assert(ClassifyHumanChat("Help me please") == HumanChatIntent::HelpRequest);
     assert(ClassifyHumanChat("帮我一下") == HumanChatIntent::HelpRequest);
     assert(ClassifyHumanChat("I will go north now") == HumanChatIntent::Ignore);
+    assert(ClassifyHumanChat("This is a normal update") == HumanChatIntent::Ignore);
     assert(ClassifyHumanChat("") == HumanChatIntent::Ignore);
 
     assert(ShouldBotRespondToHumanChat(HumanChatIntent::Greeting, 20));
