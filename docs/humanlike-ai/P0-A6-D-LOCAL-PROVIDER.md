@@ -135,3 +135,5 @@ No production call to `ModelRuntime::Start` exists yet. This is intentional at t
 - Added `MemoryLedger::ConversationCount(botGuid, otherGuid)`, which sums all persisted `DialogueInteraction` summary buckets for that directed relationship with saturating uint64 arithmetic.
 - This avoids counting only the current interaction kind (for example, greetings) and instead estimates the complete bot/player conversation history across greetings, questions, thanks and party interactions.
 - The prompt receives a derived stage only: `first_meeting`, `new_acquaintance`, `familiar`, or `regular_companion`. It is instructed not to claim specific memories that are not included in the context.
+
+- ConversationCount also considers the bounded recent in-memory event cache and takes the maximum of the persisted aggregate and recent count, so a just-finished conversation can influence the next response before asynchronous summary persistence completes.
