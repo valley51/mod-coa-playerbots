@@ -436,16 +436,16 @@ namespace HumanLike
                         "last_interaction_at_ms, last_decay_at_ms, last_event_type) "
                         "VALUES ({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) "
                         "ON DUPLICATE KEY UPDATE "
-                        "affinity_score = LEAST(1000, GREATEST(0, affinity_score - FLOOR(GREATEST(0, VALUES(last_interaction_at_ms) - last_decay_at_ms) / {})) + VALUES(affinity_score)), "
-                        "trust_score = LEAST(1000, GREATEST(0, trust_score - FLOOR(GREATEST(0, VALUES(last_interaction_at_ms) - last_decay_at_ms) / {})) + VALUES(trust_score)), "
-                        "conflict_score = LEAST(1000, GREATEST(0, conflict_score - FLOOR(GREATEST(0, VALUES(last_interaction_at_ms) - last_decay_at_ms) / {})) + VALUES(conflict_score)), "
+                        "affinity_score = LEAST(1000, GREATEST(0, CAST(affinity_score AS SIGNED) - IF(VALUES(last_interaction_at_ms) > last_decay_at_ms, FLOOR((VALUES(last_interaction_at_ms) - last_decay_at_ms) / {}), 0)) + VALUES(affinity_score)), "
+                        "trust_score = LEAST(1000, GREATEST(0, CAST(trust_score AS SIGNED) - IF(VALUES(last_interaction_at_ms) > last_decay_at_ms, FLOOR((VALUES(last_interaction_at_ms) - last_decay_at_ms) / {}), 0)) + VALUES(trust_score)), "
+                        "conflict_score = LEAST(1000, GREATEST(0, CAST(conflict_score AS SIGNED) - IF(VALUES(last_interaction_at_ms) > last_decay_at_ms, FLOOR((VALUES(last_interaction_at_ms) - last_decay_at_ms) / {}), 0)) + VALUES(conflict_score)), "
                         "interaction_count = interaction_count + VALUES(interaction_count), "
                         "positive_interaction_count = positive_interaction_count + VALUES(positive_interaction_count), "
                         "negative_interaction_count = negative_interaction_count + VALUES(negative_interaction_count), "
                         "first_interaction_at_ms = LEAST(first_interaction_at_ms, VALUES(first_interaction_at_ms)), "
                         "last_event_type = IF(VALUES(last_interaction_at_ms) >= last_interaction_at_ms, VALUES(last_event_type), last_event_type), "
                         "last_interaction_at_ms = GREATEST(last_interaction_at_ms, VALUES(last_interaction_at_ms)), "
-                        "last_decay_at_ms = last_decay_at_ms + FLOOR(GREATEST(0, VALUES(last_interaction_at_ms) - last_decay_at_ms) / {}) * {}",
+                        "last_decay_at_ms = last_decay_at_ms + IF(VALUES(last_interaction_at_ms) > last_decay_at_ms, FLOOR((VALUES(last_interaction_at_ms) - last_decay_at_ms) / {}), 0) * {}",
                         event.botGuid, event.otherGuid,
                         std::max<std::int64_t>(0, std::int64_t(relationDelta.affinity) * relationDelta.interactions),
                         std::max<std::int64_t>(0, std::int64_t(relationDelta.trust) * relationDelta.interactions),
@@ -535,9 +535,9 @@ namespace HumanLike
             transaction->Append("DELETE FROM mod_coa_bot_memory_summary WHERE last_occurred_at_ms < {}", summaryCutoff);
             transaction->Append(
                 "UPDATE mod_coa_bot_relationship SET "
-                "affinity_score = GREATEST(0, affinity_score - FLOOR(({} - last_decay_at_ms) / {})), "
-                "trust_score = GREATEST(0, trust_score - FLOOR(({} - last_decay_at_ms) / {})), "
-                "conflict_score = GREATEST(0, conflict_score - FLOOR(({} - last_decay_at_ms) / {})), "
+                "affinity_score = GREATEST(0, CAST(affinity_score AS SIGNED) - FLOOR(({} - last_decay_at_ms) / {})), "
+                "trust_score = GREATEST(0, CAST(trust_score AS SIGNED) - FLOOR(({} - last_decay_at_ms) / {})), "
+                "conflict_score = GREATEST(0, CAST(conflict_score AS SIGNED) - FLOOR(({} - last_decay_at_ms) / {})), "
                 "last_decay_at_ms = last_decay_at_ms + FLOOR(({} - last_decay_at_ms) / {}) * {} "
                 "WHERE last_decay_at_ms <= {} - {}",
                 now, RELATIONSHIP_DECAY_INTERVAL_MS, now, RELATIONSHIP_DECAY_INTERVAL_MS,
