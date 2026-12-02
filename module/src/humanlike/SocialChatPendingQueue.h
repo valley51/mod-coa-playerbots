@@ -28,7 +28,7 @@ namespace HumanLike
         {
             if (!item.playerGuid ||
                 (item.requestSubmitted && !item.botGuid) ||
-                (!item.botGuid.IsEmpty() && item.botGuid == item.playerGuid) ||
+                (item.botGuid && item.botGuid == item.playerGuid) ||
                 !item.expiresAtMs)
                 return false;
             std::lock_guard<std::mutex> lock(_mutex);
