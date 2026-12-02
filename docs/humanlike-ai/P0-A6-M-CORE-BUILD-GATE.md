@@ -138,3 +138,5 @@ A successful smoke test verifies that the local Ollama service can answer a
 small request. It does not prove that the worldserver C++ transport, worker
 pool, game-thread delivery or real player chat integration works; those remain
 separate acceptance gates.
+
+- The Python smoke-test utility also installs an explicit no-redirect handler; proxy discovery and HTTP redirects are both disabled so a local endpoint cannot redirect the diagnostic request to a remote host.
