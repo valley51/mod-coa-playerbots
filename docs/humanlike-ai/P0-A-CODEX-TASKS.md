@@ -231,6 +231,22 @@ Storage model:
 
 The migration must be applied before setting `CoaBots.HumanLike.Memory.Enable=1`; shipped default remains disabled to protect existing deployments. The MemoryEventQueue is mutex-protected because PlayerScript callbacks may execute on map threads. No synchronous SQL write occurs in event producers or the world tick; bounded startup SELECTs are synchronous. The pure memory queue test is in the MSVC test runner and a new Ubuntu GitHub Actions workflow. Workflow run `46712119665` passed six standalone HumanLike C++ tests (including the memory-ledger stub integration), open-world pure logic regression tests and Python report tests at commit `e2def8f9b2ff9de718dc879b626c5e56eb32ecc3`. Actual CoA core build and live database tests remain pending. This workflow does not build the CoA core or compile the DB-dependent ledger integration. Full CoA build, MSVC suite, live DB migration/restart/outage tests and load tests are still pending. See `docs/humanlike-ai/P0-A4-B-MEMORY-LEDGER.md` for rollout steps.
 
+### P0-A4-B / P0-A5 implementation status
+
+P0-A4-B event capture, async memory persistence and bounded restart restore are implemented and documented in `P0-A4-B-MEMORY-LEDGER.md`.
+
+P0-A5 is now implemented additively:
+- `humanlike/RelationshipPolicy.h`: pure score deltas, classification tiers, bounded social/party modifiers and seven-day decay.
+- `humanlike/RelationshipStore.h`: directed bot->other relationship cache, bounded to 65,536 global / 64 per bot, restore, top-N lookup and bounded decay batches.
+- `MemoryLedger.h`: startup restore, relationship cache update on real events, transactional upsert in the same async event batch and hourly persistent decay.
+- `2026_12_02_02_humanlike_relationship_store.sql`: additive Character DB table.
+- Runtime use: relationship weights adjust assist willingness only after `SocialRules::ShouldAssist` passes, and party candidate ranking/consent only after existing eligibility checks. Actual PvP kills involving a bot add directed conflict.
+- Tests: `humanlike_relationship_tests.cpp` and extended memory-ledger stub integration test, both included in the MSVC runner and GitHub Actions workflow.
+
+Apply migration 01 and then migration 02 before enabling `CoaBots.HumanLike.Memory.Enable`. Config default remains disabled. The cache is bounded and the scoring policy is tested, but actual CoA build, live DB migration/restart, outage and 1,000+ population soak are still required.
+
+See `docs/humanlike-ai/P0-A5-RELATIONSHIP-NETWORK.md` for the schema, scoring model, safety gates and rollout procedure.
+
 ## P0-A5 — Persistent relationship store contract
 
 **Goal:** Add the durable relationship graph without changing existing group mechanics.
