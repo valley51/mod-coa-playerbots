@@ -550,8 +550,9 @@ namespace WorldParties
 
         // Resolve current Player/Group objects afresh on the world thread. A stale
         // result is never consumed after logout, map transfer, combat entry or party end.
-        for (auto const& [id, party] : _parties)
+        for (auto const& entry : _parties)
         {
+            WorldParty const& party = entry.second;
             Group* group = GroupOf(party);
             Player* leader = ObjectAccessor::FindPlayer(party.leader);
             if (!group || !leader || !leader->IsInWorld() ||
