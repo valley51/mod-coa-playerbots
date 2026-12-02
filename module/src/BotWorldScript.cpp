@@ -111,7 +111,7 @@ namespace
             if (pending.expiresAtMs <= nowMs)
                 continue;
 
-            Player* human = ObjectAccessor::FindPlayer(pending.playerGuid);
+            Player* human = ObjectAccessor::FindPlayer(ObjectGuid::Create<HighGuid::Player>(static_cast<ObjectGuid::LowType>(pending.playerGuid)));
             if (!human || !human->IsInWorld() || !human->IsAlive() ||
                 human->IsInCombat() || !human->GetSession() ||
                 BotMgr::IsBotAccountId(human->GetSession()->GetAccountId()) ||
@@ -205,14 +205,14 @@ namespace
                     enqueueResult != HumanLike::ModelEnqueueResult::Coalesced)
                     continue;
 
-                pending.botGuid = bot->GetGUID();
+                pending.botGuid = bot->GetGUID().GetCounter();
                 pending.requestSubmitted = true;
                 pending.expiresAtMs = context.nowMs + 4000;
                 HumanLike::GlobalSocialChatPendingQueue().Requeue(pending);
                 continue;
             }
 
-            bot = ObjectAccessor::FindPlayer(pending.botGuid);
+            bot = ObjectAccessor::FindPlayer(ObjectGuid::Create<HighGuid::Player>(static_cast<ObjectGuid::LowType>(pending.botGuid)));
             if (!bot || !bot->IsInWorld() || !bot->IsAlive() ||
                 bot->IsInCombat() || !bot->GetSession() ||
                 !BotMgr::IsBotAccountId(bot->GetSession()->GetAccountId()) ||
@@ -386,7 +386,7 @@ public:
         // Capture only GUID + locally classified intent. No Player/Group pointer and
         // no raw chat text crosses into the world-thread queue or model prompt.
         HumanLike::PendingHumanChatResponse pending;
-        pending.playerGuid = player->GetGUID();
+        pending.playerGuid = player->GetGUID().GetCounter();
         pending.interaction = HumanLike::ToSocialInteraction(intent);
         pending.expiresAtMs = nowMs + 8000;
         HumanLike::GlobalSocialChatPendingQueue().Push(pending);
@@ -396,7 +396,7 @@ public:
     {
         if (!sBotMgr->BotsEnabled() || !player)
             return;
-        HumanLike::GlobalSocialChatPendingQueue().Forget(player->GetGUID());
+        HumanLike::GlobalSocialChatPendingQueue().Forget(player->GetGUID().GetCounter());
         HumanLike::GlobalSocialChatRequestGate().Forget(player->GetGUID().GetCounter());
         if (BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
         {
