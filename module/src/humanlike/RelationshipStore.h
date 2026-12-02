@@ -120,7 +120,7 @@ namespace HumanLike
                 found = _records.emplace(key, record).first;
                 _byBot[event.botGuid].push_back(key);
                 _insertionOrder.push_back(RelationshipOrderEntry{key, record.cacheGeneration});
-                _decayOrder.push_back(key);
+                _decayOrder.push_back(RelationshipOrderEntry{key, record.cacheGeneration});
                 ++_metrics.inserted;
             }
             else
@@ -153,7 +153,7 @@ namespace HumanLike
             _records.emplace(key, std::move(record));
             _byBot[key.botGuid].push_back(key);
             _insertionOrder.push_back(RelationshipOrderEntry{key, generation});
-            _decayOrder.push_back(key);
+            _decayOrder.push_back(RelationshipOrderEntry{key, generation});
             ++_metrics.restored;
             _metrics.size = _records.size();
         }
@@ -210,16 +210,16 @@ namespace HumanLike
             std::size_t processed = 0;
             while (processed < limit && !_decayOrder.empty())
             {
-                RelationshipKey const key = _decayOrder.front();
+                RelationshipOrderEntry const entry = _decayOrder.front();
                 _decayOrder.pop_front();
-                auto found = _records.find(key);
-                if (found == _records.end())
+                auto found = _records.find(entry.key);
+                if (found == _records.end() || found->second.cacheGeneration != entry.generation)
                     continue;
                 std::uint64_t const before = found->second.lastDecayAtMs;
                 Decay(found->second.scores, found->second.lastDecayAtMs, nowMs);
                 if (found->second.lastDecayAtMs != before)
                     ++_metrics.decayed;
-                _decayOrder.push_back(key);
+                _decayOrder.push_back(entry);
                 ++processed;
             }
             return processed;
@@ -289,7 +289,7 @@ namespace HumanLike
         std::unordered_map<RelationshipKey, RelationshipRecord, RelationshipKeyHash> _records;
         std::unordered_map<std::uint64_t, std::deque<RelationshipKey>> _byBot;
         std::deque<RelationshipOrderEntry> _insertionOrder;
-        std::deque<RelationshipKey> _decayOrder;
+        std::deque<RelationshipOrderEntry> _decayOrder;
         std::uint64_t _nextGeneration = 0;
         RelationshipStoreMetrics _metrics;
     };
