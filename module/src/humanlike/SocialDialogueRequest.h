@@ -1,0 +1,124 @@
+#ifndef COA_PLAYERBOTS_HUMANLIKE_SOCIAL_DIALOGUE_REQUEST_H
+#define COA_PLAYERBOTS_HUMANLIKE_SOCIAL_DIALOGUE_REQUEST_H
+
+#include "humanlike/ModelProvider.h"
+#include "humanlike/PersonaProfile.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <string>
+
+namespace HumanLike
+{
+    enum class SocialInteractionKind : std::uint8_t
+    {
+        Greeting = 0,
+        Question = 1,
+        PlayerHelpedBot = 2,
+        BotHelpedPlayer = 3,
+        PartyFormed = 4,
+        PartyDisbanded = 5,
+        TradeCompleted = 6,
+        SharedEncounter = 7
+    };
+
+    enum class SocialCounterpartyKind : std::uint8_t
+    {
+        RealPlayer = 0,
+        CompanionBot = 1,
+        Unknown = 2
+    };
+
+    struct SocialDialogueContext
+    {
+        std::uint64_t botGuid = 0;
+        std::uint64_t counterpartyGuid = 0;
+        std::uint64_t nowMs = 0;
+        std::uint32_t mapId = 0;
+        std::uint32_t zoneId = 0;
+        std::uint16_t relationshipAffinity = 0;
+        std::uint16_t relationshipTrust = 0;
+        std::uint16_t relationshipConflict = 0;
+        std::uint8_t botLevel = 1;
+        std::uint8_t socialInitiative = 50;
+        std::uint8_t sociability = 50;
+        SocialInteractionKind interaction = SocialInteractionKind::Greeting;
+        SocialCounterpartyKind counterparty = SocialCounterpartyKind::Unknown;
+        ModelLocale locale = ModelLocale::EnUS;
+    };
+
+    namespace Detail
+    {
+        inline std::uint64_t SocialContextHash(std::string const& value)
+        {
+            std::uint64_t hash = 14695981039346656037ULL;
+            for (unsigned char byte : value)
+            {
+                hash ^= byte;
+                hash *= 1099511628211ULL;
+            }
+            return hash ? hash : 1;
+        }
+
+        inline bool ValidSocialInteraction(SocialInteractionKind value)
+        {
+            return value <= SocialInteractionKind::SharedEncounter;
+        }
+
+        inline bool ValidCounterparty(SocialCounterpartyKind value)
+        {
+            return value <= SocialCounterpartyKind::Unknown;
+        }
+    }
+
+    // Builds a privacy-minimized request from allow-listed numeric game context.
+    // Raw player chat, names, account data, GUIDs, coordinates and arbitrary strings
+    // are never serialized into the model prompt.
+    inline bool BuildSocialDialogueRequest(
+        SocialDialogueContext const& context,
+        ModelRequest& out,
+        std::uint32_t requestLifetimeMs = 4000)
+    {
+        if (!context.botGuid || !context.counterpartyGuid ||
+            context.botGuid == context.counterpartyGuid || !context.nowMs ||
+            !Detail::ValidSocialInteraction(context.interaction) ||
+            !Detail::ValidCounterparty(context.counterparty) ||
+            context.locale > ModelLocale::KoKR)
+            return false;
+
+        requestLifetimeMs = std::clamp<std::uint32_t>(requestLifetimeMs, 500, 10000);
+
+        // Fixed schema and integer-only values: safe to concatenate without accepting
+        // untrusted strings. Relationship scores are clamped to the store's 0..1000 range.
+        std::string json = "{";
+        json += "\"schema\":1";
+        json += ",\"interaction\":" + std::to_string(static_cast<unsigned>(context.interaction));
+        json += ",\"counterparty\":" + std::to_string(static_cast<unsigned>(context.counterparty));
+        json += ",\"map\":" + std::to_string(context.mapId);
+        json += ",\"zone\":" + std::to_string(context.zoneId);
+        json += ",\"level\":" + std::to_string(std::clamp<unsigned>(context.botLevel, 1, 80));
+        json += ",\"social_initiative\":" + std::to_string(std::min<unsigned>(100, context.socialInitiative));
+        json += ",\"sociability\":" + std::to_string(std::min<unsigned>(100, context.sociability));
+        json += ",\"affinity\":" + std::to_string(std::min<unsigned>(1000, context.relationshipAffinity));
+        json += ",\"trust\":" + std::to_string(std::min<unsigned>(1000, context.relationshipTrust));
+        json += ",\"conflict\":" + std::to_string(std::min<unsigned>(1000, context.relationshipConflict));
+        json += "}";
+
+        out = ModelRequest{};
+        out.botGuid = context.botGuid;
+        out.contextKey = Detail::SocialContextHash(json) ^
+            (context.counterpartyGuid * 0x9e3779b97f4a7c15ULL);
+        if (!out.contextKey)
+            out.contextKey = 1;
+        out.createdAtMs = context.nowMs;
+        out.deadlineAtMs = context.nowMs + requestLifetimeMs;
+        out.task = ModelTask::DialogueCandidate;
+        out.locale = context.locale;
+        out.priority = ModelPriority::Normal;
+        out.maxResponseBytes = 240;
+        out.contextJson = std::move(json);
+        return true;
+    }
+}
+
+#endif // COA_PLAYERBOTS_HUMANLIKE_SOCIAL_DIALOGUE_REQUEST_H
