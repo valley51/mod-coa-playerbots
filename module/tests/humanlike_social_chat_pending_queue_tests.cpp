@@ -10,11 +10,13 @@ int main()
     PendingHumanChatResponse intake;
     intake.playerGuid = 300;
     intake.interaction = SocialInteractionKind::Question;
+    intake.locale = ModelLocale::ZhCN;
     intake.expiresAtMs = 6000;
     assert(queue.Push(intake));
     PendingHumanChatResponse intakePopped;
     assert(queue.Pop(intakePopped));
     assert(intakePopped.playerGuid == intake.playerGuid);
+    assert(intakePopped.locale == ModelLocale::ZhCN);
     assert(!intakePopped.requestSubmitted);
     assert(intakePopped.botGuid == 0);
 
