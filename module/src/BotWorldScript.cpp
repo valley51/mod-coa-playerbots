@@ -6,6 +6,9 @@
 #include "WorldBrain.h"
 #include "humanlike/MemoryLedger.h"
 #include "humanlike/ModelRuntime.h"
+#include "humanlike/LocalModelHttpTransport.h"
+#include "humanlike/LocalModelProvider.h"
+#include "humanlike/ModelAdvisoryInbox.h"
 #include "DangerMap.h"
 #include "world/encounters/WorldEncounterDirector.h"
 #include "Config.h"
@@ -21,6 +24,59 @@
 #include "ScriptMgr.h"
 #include "WorldScript.h"
 #include "engine/SpecStrategyRegistry.h"
+
+namespace
+{
+    void StartHumanLikeLocalModelIfEnabled()
+    {
+        if (!sConfigMgr->GetOption<bool>("CoaBots.HumanLike.Model.Enable", false))
+            return;
+
+        // Process-lifetime transport: worker providers retain a reference and are
+        // joined by Runtime::Shutdown before worldserver teardown.
+        static auto* transport = new HumanLike::LoopbackLocalModelHttpTransport();
+
+        HumanLike::LocalModelConfig config;
+        config.enabled = true;
+        config.endpoint = "http://127.0.0.1:11434/api/generate";
+        config.model = "llama3.2:3b";
+        config.timeoutMs = std::min<std::uint32_t>(
+            30000, std::max<std::uint32_t>(250,
+                sConfigMgr->GetOption<std::uint32_t>(
+                    "CoaBots.HumanLike.Model.TimeoutMs", 5000)));
+
+        std::uint32_t const configuredWorkers =
+            sConfigMgr->GetOption<std::uint32_t>(
+                "CoaBots.HumanLike.Model.Workers", 1);
+        std::size_t const workerCount = std::min<std::size_t>(
+            HumanLike::ModelWorkerPool::MAX_WORKERS,
+            std::max<std::uint32_t>(1, std::min<std::uint32_t>(configuredWorkers, 4)));
+
+        std::vector<std::unique_ptr<HumanLike::IModelProvider>> providers;
+        providers.reserve(workerCount);
+        for (std::size_t i = 0; i < workerCount; ++i)
+            providers.emplace_back(
+                std::make_unique<HumanLike::LocalModelProvider>(config, *transport));
+
+        bool const started = HumanLike::GlobalModelRuntime().Start(
+            std::move(providers),
+            [](HumanLike::ModelCompletion const& completion)
+            {
+                // This is a bounded text-only inbox. No Player/Map pointers are
+                // captured, and no game state is mutated by model output.
+                HumanLike::GlobalModelAdvisoryInbox().Store(
+                    completion, HumanLike::ModelWorkerPool::NowMs());
+            });
+
+        if (!started)
+            LOG_WARN("module.coa-playerbots",
+                "HumanLike local model was enabled in config but its worker runtime failed to start.");
+        else
+            LOG_INFO("module.coa-playerbots",
+                "HumanLike local model advisory runtime started with {} worker(s).",
+                workerCount);
+    }
+}
 
 class coa_playerbots_worldscript : public WorldScript
 {
@@ -43,6 +99,7 @@ public:
     {
         CoaTraining::Shutdown();
         HumanLike::GlobalModelRuntime().Shutdown();
+        HumanLike::GlobalModelAdvisoryInbox().Clear();
         if (!sBotMgr->BotsEnabled())
             return;
         WorldEncounterDirector::ResetAll();
@@ -71,6 +128,7 @@ public:
         DangerMap::Initialize();
         WorldEncounterDirector::LoadConfig();
         HumanLike::GlobalMemoryLedger().Initialize();
+        StartHumanLikeLocalModelIfEnabled();
 
         if (sConfigMgr->GetOption<bool>("CoaBots.AutoLoginOnStartup", false))
             sBotMgr->QueueAllBotsForAutoLogin();
@@ -94,7 +152,11 @@ public:
         if (!sBotMgr->BotsEnabled() || !player)
             return;
         if (BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
-            HumanLike::GlobalModelRuntime().CancelBot(player->GetGUID().GetCounter());
+        {
+            uint64 const botGuid = player->GetGUID().GetCounter();
+            HumanLike::GlobalModelRuntime().CancelBot(botGuid);
+            HumanLike::GlobalModelAdvisoryInbox().CancelBot(botGuid);
+        }
         WorldEncounterDirector::OnPlayerLogout(player->GetGUID());
     }
 
@@ -118,7 +180,9 @@ public:
         if (!player || !BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
             return;
 
-        HumanLike::GlobalModelRuntime().CancelBot(player->GetGUID().GetCounter());
+        uint64 const botGuid = player->GetGUID().GetCounter();
+        HumanLike::GlobalModelRuntime().CancelBot(botGuid);
+        HumanLike::GlobalModelAdvisoryInbox().CancelBot(botGuid);
         DangerMap::NoteDeath(player->GetMapId(), player->GetPositionX(), player->GetPositionY());
         HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
             HumanLike::MemoryEventType::Death, player->GetMapId(), 0, 1,
@@ -173,7 +237,9 @@ public:
             return;
 
         // A result based on the previous map/context must never be applied after a transfer.
-        HumanLike::GlobalModelRuntime().CancelBot(player->GetGUID().GetCounter());
+        uint64 const botGuid = player->GetGUID().GetCounter();
+        HumanLike::GlobalModelRuntime().CancelBot(botGuid);
+        HumanLike::GlobalModelAdvisoryInbox().CancelBot(botGuid);
 
         Map* map = player->GetMap();
         if (!map || !(map->IsDungeon() || map->IsRaid()))
