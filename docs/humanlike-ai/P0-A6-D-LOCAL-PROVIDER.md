@@ -45,3 +45,12 @@ The current module lifecycle already calls:
 - `CancelBot` on bot logout, death and map change.
 
 No production call to `ModelRuntime::Start` exists yet. This is intentional at this gate: adding a running provider without a defined, useful completion consumer would spend inference resources while discarding output. The next runtime milestone must introduce a disabled-by-default configuration, an explicit bounded consumer for advisory results, and lifecycle tests before enabling any provider. It must not attach model output to combat, movement, target selection, loot or other authoritative game mutations.
+
+## P0-A6-G — gated runtime integration
+
+- Added `CoaBots.HumanLike.Model.Enable` (default `0`), `Workers` (clamped to 1..4) and `TimeoutMs` (clamped to 250..30000).
+- On world startup, when bots are enabled and the explicit model flag is enabled, BotWorldScript starts the fixed worker pool with the loopback local provider. The model name is currently fixed to `llama3.2:3b` and the endpoint to `127.0.0.1:11434`.
+- Worker completions are delivered on the world thread into a bounded 1,024-entry text-only advisory inbox. The inbox supports exact bot/context/task/locale retrieval, replacement, expiry, cancellation and metrics.
+- Logout, death, map transfer and world shutdown clear pending advisory items. No Player/Map/Session pointers are captured by model callbacks.
+- No gameplay subsystem currently submits model requests or consumes inbox items. This integration validates lifecycle and safe result storage only; it intentionally does not enable inference-driven dialogue/combat/movement behavior.
+- The local model flag remains off by default. No production model call occurs unless an operator explicitly enables it.
