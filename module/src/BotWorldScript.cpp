@@ -108,6 +108,16 @@ namespace
 
 namespace
 {
+    std::uint32_t HumanLikeDialogueRequestLifetimeMs()
+    {
+        // Dialogue requests are capped at 10s by the request builder. Match the
+        // request deadline to the configured provider timeout so a valid slow
+        // local inference is not discarded by a shorter hard-coded pending TTL.
+        return std::min<std::uint32_t>(10000, std::max<std::uint32_t>(
+            500, sConfigMgr->GetOption<std::uint32_t>(
+                "CoaBots.HumanLike.Model.TimeoutMs", 5000)));
+    }
+
     void ProcessPendingHumanChatResponses()
     {
         if (!HumanLike::GlobalModelRuntime().IsEnabled() ||
@@ -215,8 +225,10 @@ namespace
                     std::min<std::uint64_t>(1000, historyCount));
 
                 HumanLike::ModelRequest request;
-                if (!HumanLike::BuildSocialDialogueRequest(context, request))
+                if (!HumanLike::BuildSocialDialogueRequest(
+                    context, request, HumanLikeDialogueRequestLifetimeMs()))
                     continue;
+                std::uint64_t const requestDeadlineMs = request.deadlineAtMs;
                 HumanLike::ModelEnqueueResult const enqueueResult =
                     HumanLike::GlobalModelRuntime().Submit(std::move(request), nowMs);
                 if (enqueueResult != HumanLike::ModelEnqueueResult::Queued &&
@@ -225,7 +237,9 @@ namespace
 
                 pending.botGuid = bot->GetGUID().GetCounter();
                 pending.requestSubmitted = true;
-                pending.expiresAtMs = context.nowMs + 4000;
+                // Keep the waiter alive through the exact model request deadline,
+                // plus a small world-thread delivery grace period.
+                pending.expiresAtMs = requestDeadlineMs + 1000;
                 HumanLike::GlobalSocialChatPendingQueue().Requeue(pending);
                 continue;
             }
@@ -454,7 +468,7 @@ public:
         pending.playerGuid = player->GetGUID().GetCounter();
         pending.interaction = HumanLike::ToSocialInteraction(intent);
         pending.locale = HumanLike::DetectHumanChatLocale(message);
-        pending.expiresAtMs = nowMs + 8000;
+        pending.expiresAtMs = nowMs + 15000;
         HumanLike::GlobalSocialChatPendingQueue().Push(pending);
     }
 
