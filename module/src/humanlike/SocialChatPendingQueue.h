@@ -17,6 +17,7 @@ namespace HumanLike
         ObjectGuid playerGuid;
         SocialInteractionKind interaction = SocialInteractionKind::Question;
         std::uint64_t expiresAtMs = 0;
+        bool requestSubmitted = false;
     };
 
     class SocialChatPendingQueue
@@ -26,8 +27,10 @@ namespace HumanLike
 
         bool Push(PendingHumanChatResponse const& item)
         {
-            if (item.botGuid.IsEmpty() || item.playerGuid.IsEmpty() ||
-                item.botGuid == item.playerGuid || !item.expiresAtMs)
+            if (item.playerGuid.IsEmpty() ||
+                (item.requestSubmitted && item.botGuid.IsEmpty()) ||
+                (!item.botGuid.IsEmpty() && item.botGuid == item.playerGuid) ||
+                !item.expiresAtMs)
                 return false;
             std::lock_guard<std::mutex> lock(_mutex);
             if (_items.size() >= MAX_PENDING)
