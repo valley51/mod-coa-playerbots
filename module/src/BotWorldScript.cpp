@@ -5,6 +5,7 @@
 #include "BotWorldBehavior.h"
 #include "WorldBrain.h"
 #include "humanlike/MemoryLedger.h"
+#include "humanlike/ModelRuntime.h"
 #include "DangerMap.h"
 #include "world/encounters/WorldEncounterDirector.h"
 #include "Config.h"
@@ -30,6 +31,7 @@ public:
     {
         CoaTraining::Update(diff);
         sBotMgr->Update(diff);
+        HumanLike::GlobalModelRuntime().Update(HumanLike::ModelWorkerPool::NowMs(), 32);
         HumanLike::GlobalMemoryLedger().Update(diff);
     }
 
@@ -40,6 +42,7 @@ public:
     void OnShutdown() override
     {
         CoaTraining::Shutdown();
+        HumanLike::GlobalModelRuntime().Shutdown();
         if (!sBotMgr->BotsEnabled())
             return;
         WorldEncounterDirector::ResetAll();
@@ -54,6 +57,7 @@ public:
     void OnStartup() override
     {
         CoaTraining::Initialize();
+        HumanLike::GlobalModelRuntime().Initialize();
         if (!sBotMgr->BotsEnabled())
             return;
 
@@ -89,6 +93,8 @@ public:
     {
         if (!sBotMgr->BotsEnabled() || !player)
             return;
+        if (BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
+            HumanLike::GlobalModelRuntime().CancelBot(player->GetGUID().GetCounter());
         WorldEncounterDirector::OnPlayerLogout(player->GetGUID());
     }
 
@@ -112,6 +118,7 @@ public:
         if (!player || !BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
             return;
 
+        HumanLike::GlobalModelRuntime().CancelBot(player->GetGUID().GetCounter());
         DangerMap::NoteDeath(player->GetMapId(), player->GetPositionX(), player->GetPositionY());
         HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
             HumanLike::MemoryEventType::Death, player->GetMapId(), 0, 1,
@@ -164,6 +171,9 @@ public:
     {
         if (!player || !BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
             return;
+
+        // A result based on the previous map/context must never be applied after a transfer.
+        HumanLike::GlobalModelRuntime().CancelBot(player->GetGUID().GetCounter());
 
         Map* map = player->GetMap();
         if (!map || !(map->IsDungeon() || map->IsRaid()))
