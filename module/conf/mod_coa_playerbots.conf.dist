@@ -81,9 +81,16 @@ CoaBots.Profile.IntentMaxMs = 2100000
 # movement, target, loot, spell or economy actions.
 CoaBots.HumanLike.Model.Enable = 0
 
-# Fixed worker count (clamped to 1..4) and per-request timeout (clamped to 250..30000ms).
+# Ollama-compatible local endpoint and model tag. The provider rejects non-loopback
+# endpoints (127.0.0.1 / localhost); no cloud egress is allowed by this adapter.
+CoaBots.HumanLike.Model.Endpoint = "http://127.0.0.1:11434/api/generate"
+CoaBots.HumanLike.Model.Name = "llama3.2:3b"
+
+# Fixed worker count (clamped to 1..4), request timeout and payload bounds.
 CoaBots.HumanLike.Model.Workers = 1
 CoaBots.HumanLike.Model.TimeoutMs = 5000
+CoaBots.HumanLike.Model.MaxRequestBytes = 8192
+CoaBots.HumanLike.Model.MaxResponseBytes = 4096
 
 # Human-player group chat replies are a separate opt-in from local model runtime.
 # Only simple locally classified intents are sent as numeric context; raw chat is never
