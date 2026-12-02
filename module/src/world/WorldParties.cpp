@@ -318,8 +318,24 @@ namespace WorldParties
             float score = SocialRules::PartyCandidateScore(candidate, rules);
             if (score < 0.0f)
                 continue;
-            // The other bot has a say too.
-            if (WorldBrainInternal::Roll(*otherState, 0x9a73) % 100 >= 40u + uint32(otherState->persona.sociability) / 2)
+
+            // Relationship scores rank only candidates who already passed every existing party
+            // eligibility rule. They cannot invite a real player or bypass group/quest/level gates.
+            HumanLike::RelationshipRecord leaderRelation;
+            if (HumanLike::GlobalMemoryLedger().Relationship(
+                leader->GetGUID().GetCounter(), other->GetGUID().GetCounter(), leaderRelation))
+                score += HumanLike::PartyAffinityModifier(leaderRelation.scores);
+
+            // The other bot has a say too; its own remembered relationship may adjust consent,
+            // but it cannot override the existing invitation and eligibility checks.
+            int consentBonus = 0;
+            HumanLike::RelationshipRecord memberRelation;
+            if (HumanLike::GlobalMemoryLedger().Relationship(
+                other->GetGUID().GetCounter(), leader->GetGUID().GetCounter(), memberRelation))
+                consentBonus = HumanLike::SocialInitiativeModifier(memberRelation.scores);
+            int const consentChance = std::clamp(
+                40 + int(otherState->persona.sociability) / 2 + consentBonus, 15, 85);
+            if (int(WorldBrainInternal::Roll(*otherState, 0x9a73) % 100) >= consentChance)
                 continue;
             picks.push_back(Pick{ other, otherState, role, score });
         }
