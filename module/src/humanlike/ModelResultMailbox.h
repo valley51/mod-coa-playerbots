@@ -63,13 +63,18 @@ namespace HumanLike
         {
             std::lock_guard<std::mutex> lock(_mutex);
             std::size_t drained = 0;
-            while (!_items.empty() && drained < limit)
+            std::size_t inspected = 0;
+            while (!_items.empty() && inspected < limit)
             {
+                ++inspected;
                 ModelCompletion item = std::move(_items.front());
                 _items.pop_front();
 
+                std::uint64_t const failureExpiry =
+                    item.completedAtMs > UINT64_MAX - FAILURE_RESULT_TTL_MS
+                        ? UINT64_MAX : item.completedAtMs + FAILURE_RESULT_TTL_MS;
                 std::uint64_t const expiry = item.status == ModelProviderStatus::Success
-                    ? item.result.expiresAtMs : item.completedAtMs + FAILURE_RESULT_TTL_MS;
+                    ? item.result.expiresAtMs : failureExpiry;
                 if (expiry <= nowMs)
                 {
                     ++_metrics.droppedExpired;
