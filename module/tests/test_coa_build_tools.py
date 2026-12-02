@@ -129,5 +129,23 @@ class CoABuildToolsTests(unittest.TestCase):
                 prepare(core_root, apply=True)
 
 
+    def test_core_bridge_refuses_partial_forwarders(self):
+        with tempfile.TemporaryDirectory() as temp:
+            core_root = Path(temp)
+            coa = core_root / "src/server/coa"
+            coa.mkdir(parents=True)
+            (coa / "AscensionCompat.cpp").write_text(
+                '#include "AscensionCoATalentData.h"\\n'
+                'class AscensionClassService { public: '
+                'bool SetTalentRank(Player* player, AscensionCompatData::CoATalentEntry const& entry, uint32 rank, std::string& error, bool checkBudget = true); '
+                'bool SwitchSpecialization(Player* player, uint32 specializationId, std::string* refusal = nullptr, bool restoreStoredBuild = true, bool rememberBar = true); };\\n'
+                'bool AscensionClassServiceBridge::SwitchSpecialization(Player*, uint32) { return false; }\\n'
+                'void AddAscensionCompatScripts() {}\\n',
+                encoding="utf-8",
+            )
+            with self.assertRaises(RuntimeError):
+                prepare(core_root, apply=True)
+
+
 if __name__ == "__main__":
     unittest.main()
