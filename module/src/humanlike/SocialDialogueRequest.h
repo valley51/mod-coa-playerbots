@@ -19,7 +19,8 @@ namespace HumanLike
         PartyFormed = 4,
         PartyDisbanded = 5,
         TradeCompleted = 6,
-        SharedEncounter = 7
+        SharedEncounter = 7,
+        PlayerAskedForHelp = 8
     };
 
     enum class SocialCounterpartyKind : std::uint8_t
@@ -61,6 +62,7 @@ namespace HumanLike
                 case SocialInteractionKind::PartyDisbanded: return "party_disbanded";
                 case SocialInteractionKind::TradeCompleted: return "trade_completed";
                 case SocialInteractionKind::SharedEncounter: return "shared_encounter";
+                case SocialInteractionKind::PlayerAskedForHelp: return "player_asked_for_help";
             }
             return "unknown";
         }
@@ -78,7 +80,7 @@ namespace HumanLike
 
         inline bool ValidSocialInteraction(SocialInteractionKind value)
         {
-            return value <= SocialInteractionKind::SharedEncounter;
+            return value <= SocialInteractionKind::PlayerAskedForHelp;
         }
 
         inline bool ValidCounterparty(SocialCounterpartyKind value)
