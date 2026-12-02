@@ -106,6 +106,13 @@ def main():
                         "/Fe:" + str(social_request)], cwd=directory, check=True)
         subprocess.run([str(social_request)], check=True)
 
+        social_consumer = Path(directory) / "humanlike_social_dialogue_consumer_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_social_dialogue_consumer_tests.cpp"),
+                        "/Fe:" + str(social_consumer)], cwd=directory, check=True)
+        subprocess.run([str(social_consumer)], check=True)
+
         local_model = Path(directory) / "humanlike_local_model_provider_tests.exe"
         subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
                         "/I" + str(module / "src"),
