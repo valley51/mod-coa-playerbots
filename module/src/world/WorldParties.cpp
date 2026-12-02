@@ -540,8 +540,8 @@ namespace WorldParties
         uint32 now = NowMs();
         std::vector<uint32> ids;
         ids.reserve(_parties.size());
-        for (auto const& [id, party] : _parties)
-            ids.push_back(id);
+        for (auto const& entry : _parties)
+            ids.push_back(entry.first);
         for (uint32 id : ids)
             CheckParty(id, now);
 
