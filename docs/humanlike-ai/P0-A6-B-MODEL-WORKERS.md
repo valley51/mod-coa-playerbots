@@ -88,7 +88,7 @@ Queue metrics continue to expose depth, coalescing, expiry, cancellations and ci
 - clean worker stop and worker-count metrics;
 - cancellation of an in-flight bot request suppresses its completion.
 
-GitHub Actions run `46793649730` passed after the mailbox cancellation refinements: worker/mailbox suite, all existing HumanLike C++ tests, MemoryLedger stub integration, world logic and Python report tests. The later documentation-only branch-tip run `46793968327` was queued/in progress when this report was prepared.
+GitHub Actions run `46795641855` passed after the runtime bridge and test-runner updates: worker/mailbox suite, runtime dispatch suite, all existing HumanLike C++ tests, MemoryLedger stub integration, world logic and Python report tests.
 
 The 1,000-request test is a synthetic queue/worker concurrency test with a fake 1 ms provider. It is not a 1,000 live-bot server test, a real model inference benchmark, or evidence that the current repository's production bot target is 1,000+. The repository's existing `AGENTS.md` and `docs/architecture.md` still describe a handful-of-companions target; that project-scope document needs explicit reconciliation with the user's newer 1,000+ target before production scale claims.
 
