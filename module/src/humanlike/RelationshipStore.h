@@ -252,7 +252,7 @@ namespace HumanLike
                 }
             }
 
-            if (_insertionOrder.size() > _globalCapacity * 2)
+            if (_insertionOrder.size() > std::max<std::size_t>(1024, _records.size() * 2))
             {
                 std::deque<RelationshipOrderEntry> compacted;
                 for (RelationshipOrderEntry const& entry : _insertionOrder)
