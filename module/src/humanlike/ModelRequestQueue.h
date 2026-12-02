@@ -119,7 +119,7 @@ namespace HumanLike
             std::lock_guard<std::mutex> lock(_mutex);
             if (!request.botGuid || !request.deadlineAtMs || request.deadlineAtMs <= nowMs ||
                 request.contextJson.size() > MAX_CONTEXT_BYTES ||
-                request.maxResponseBytes == 0 || request.maxResponseBytes > MAX_RESPONSE_CHARS ||
+                request.maxResponseBytes == 0 || request.maxResponseBytes > MAX_RESPONSE_BYTES ||
                 request.deadlineAtMs - nowMs > MAX_REQUEST_LIFETIME_MS ||
                 !IsValidTask(request.task) || !IsValidLocale(request.locale) ||
                 !IsValidPriority(request.priority))
@@ -262,6 +262,7 @@ namespace HumanLike
             if (found->second.expiresAtMs <= nowMs)
             {
                 _cache.erase(found);
+                EraseCacheOrder(key);
                 return false;
             }
             out = found->second.result;
@@ -272,7 +273,7 @@ namespace HumanLike
         bool CachePutForContext(ModelRequest const& request, ModelResult result,
             std::uint64_t nowMs, std::uint64_t ttlMs)
         {
-            if (!request.botGuid || !ttlMs ||
+            if (!request.botGuid || !ttlMs || ttlMs > MAX_CACHE_TTL_MS ||
                 !ValidateModelResult(request, result, nowMs))
                 return false;
             std::lock_guard<std::mutex> lock(_mutex);
@@ -281,10 +282,13 @@ namespace HumanLike
             return true;
         }
 
-        bool ProviderAllowed(std::uint64_t nowMs)
+        // Informational check only. TakeNext() reserves the single half-open probe.
+        bool ProviderAllowed(std::uint64_t nowMs) const
         {
             std::lock_guard<std::mutex> lock(_mutex);
-            return ProviderAllowedLocked(nowMs);
+            if (!_circuitOpenUntilMs)
+                return true;
+            return nowMs >= _circuitOpenUntilMs && !_halfOpenProbeInFlight;
         }
 
         void ReportProviderSuccess()
@@ -324,6 +328,7 @@ namespace HumanLike
         static constexpr std::size_t MAX_CONTEXT_BYTES = 4096;
         static constexpr std::uint16_t MAX_RESPONSE_CHARS = 2048;
         static constexpr std::uint64_t MAX_REQUEST_LIFETIME_MS = 120000;
+        static constexpr std::uint64_t MAX_CACHE_TTL_MS = 60ULL * 60ULL * 1000ULL;
 
         static bool IsValidTask(ModelTask task)
         {
@@ -360,12 +365,20 @@ namespace HumanLike
                 _dedupe.erase(found);
         }
 
+        void EraseCacheOrder(CacheKey const& key)
+        {
+            _cacheOrder.erase(std::remove(_cacheOrder.begin(), _cacheOrder.end(), key), _cacheOrder.end());
+        }
+
         void PutCacheLocked(CacheKey const& key, ModelResult result,
             std::uint64_t nowMs, std::uint64_t ttlMs)
         {
             auto existing = _cache.find(key);
             if (existing != _cache.end())
+            {
                 _cache.erase(existing);
+                EraseCacheOrder(key);
+            }
 
             while (_cache.size() >= _cacheCapacity && !_cacheOrder.empty())
             {
@@ -374,7 +387,8 @@ namespace HumanLike
                 _cache.erase(oldest);
             }
 
-            std::uint64_t const ttlExpiry = nowMs + ttlMs;
+            std::uint64_t const ttlExpiry =
+                nowMs > UINT64_MAX - ttlMs ? UINT64_MAX : nowMs + ttlMs;
             std::uint64_t const expiry = std::min(result.expiresAtMs, ttlExpiry);
             result.expiresAtMs = expiry;
             _cache.emplace(key, CacheEntry{std::move(result), expiry});
