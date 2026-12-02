@@ -48,7 +48,27 @@ namespace HumanLike
         auto containsAny = [&](auto const& words)
         {
             return std::any_of(std::begin(words), std::end(words),
-                [&](std::string_view word) { return lower.find(word) != std::string::npos; });
+                [&](std::string_view word)
+                {
+                    if (word.empty())
+                        return false;
+                    if (static_cast<unsigned char>(word.front()) >= 0x80)
+                        return message.find(word) != std::string_view::npos;
+
+                    std::size_t pos = lower.find(word);
+                    while (pos != std::string::npos)
+                    {
+                        bool const leftBoundary = pos == 0 ||
+                            !std::isalnum(static_cast<unsigned char>(lower[pos - 1]));
+                        std::size_t const after = pos + word.size();
+                        bool const rightBoundary = after >= lower.size() ||
+                            !std::isalnum(static_cast<unsigned char>(lower[after]));
+                        if (leftBoundary && rightBoundary)
+                            return true;
+                        pos = lower.find(word, pos + 1);
+                    }
+                    return false;
+                });
         };
 
         if (containsAny(thanks))
