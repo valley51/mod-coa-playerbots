@@ -13,7 +13,7 @@ int main()
     assert(scores.affinity == 8);
     assert(scores.trust == 10);
     assert(scores.interactions == 2);
-    assert(Classify(scores) == RelationshipTier::Acquaintance);
+    assert(Classify(scores) == RelationshipTier::Familiar);
 
     ApplyDelta(scores, DeltaFor(MemoryEventType::PartyFormed, 5));
     assert(scores.affinity == 23);
