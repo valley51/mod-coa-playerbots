@@ -334,7 +334,7 @@ namespace WorldParties
                 other->GetGUID().GetCounter(), leader->GetGUID().GetCounter(), memberRelation))
                 consentBonus = HumanLike::SocialInitiativeModifier(memberRelation.scores);
             int const consentChance = std::clamp(
-                40 + int(otherState->persona.sociability) / 2 + consentBonus, 15, 85);
+                40 + int(otherState->persona.sociability) / 2 + consentBonus, 15, 90);
             if (int(WorldBrainInternal::Roll(*otherState, 0x9a73) % 100) >= consentChance)
                 continue;
             picks.push_back(Pick{ other, otherState, role, score });
