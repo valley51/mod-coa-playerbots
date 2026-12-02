@@ -58,6 +58,7 @@ namespace HumanLike
                     it->task == completion.task &&
                     it->locale == completion.locale)
                 {
+                    it->cancellation.Cancel();
                     *it = completion;
                     ++_metrics.replaced;
                     ++_metrics.stored;
