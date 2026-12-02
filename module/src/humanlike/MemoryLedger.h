@@ -275,7 +275,21 @@ namespace HumanLike
                 std::uint64_t const count = entry.second.eventCount;
                 total = total > UINT64_MAX - count ? UINT64_MAX : total + count;
             }
-            return total;
+
+            // Include the live recent cache so a just-finished conversation affects
+            // tone immediately, before its asynchronous summary transaction commits.
+            std::uint64_t recentCount = 0;
+            auto recent = _recent.find(botGuid);
+            if (recent != _recent.end())
+                for (MemoryEvent const& event : recent->second)
+                    if (event.type == MemoryEventType::DialogueInteraction &&
+                        event.otherGuid == otherGuid)
+                    {
+                        std::uint64_t const count = std::max<std::uint32_t>(1, event.occurrences);
+                        recentCount = recentCount > UINT64_MAX - count
+                            ? UINT64_MAX : recentCount + count;
+                    }
+            return std::max(total, recentCount);
         }
 
         std::vector<RelationshipRecord> TopRelationships(std::uint64_t botGuid, std::size_t limit = 16) const
