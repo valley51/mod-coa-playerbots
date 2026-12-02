@@ -130,6 +130,22 @@ int main()
     assert(smallMailbox.Drain(1, 300, drained) == 1);
     assert(drained.size() == 1 && drained.front().botGuid == 2);
 
+    ModelResultMailbox staleMailbox(4);
+    ModelCompletion stale;
+    stale.botGuid = 77;
+    stale.status = ModelProviderStatus::Success;
+    stale.result.expiresAtMs = 10000;
+    assert(staleMailbox.TryPost(stale));
+    stale.cancellation.Cancel();
+    // A copy in the mailbox shares the same cancellation token.
+    ModelCompletion cancelled = stale;
+    assert(staleMailbox.TryPost(cancelled));
+    std::vector<ModelCompletion> staleDrain;
+    assert(staleMailbox.Drain(4, 100, staleDrain) == 1);
+    assert(staleDrain.size() == 1);
+    assert(staleMailbox.Metrics().cancelled == 1);
+    assert(staleMailbox.CancelBot(77) == 0);
+
     // Fixed worker count handles 1,000 unique bot requests without creating one
     // thread per bot. Provider instances are isolated one-per-worker.
     constexpr std::size_t BOT_COUNT = 1000;
