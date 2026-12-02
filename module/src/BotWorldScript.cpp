@@ -37,6 +37,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -53,12 +54,23 @@ namespace
 
         HumanLike::LocalModelConfig config;
         config.enabled = true;
-        config.endpoint = "http://127.0.0.1:11434/api/generate";
-        config.model = "llama3.2:3b";
+        config.endpoint = sConfigMgr->GetOption<std::string>(
+            "CoaBots.HumanLike.Model.Endpoint",
+            "http://127.0.0.1:11434/api/generate");
+        config.model = sConfigMgr->GetOption<std::string>(
+            "CoaBots.HumanLike.Model.Name", "llama3.2:3b");
         config.timeoutMs = std::min<std::uint32_t>(
             30000, std::max<std::uint32_t>(250,
                 sConfigMgr->GetOption<std::uint32_t>(
                     "CoaBots.HumanLike.Model.TimeoutMs", 5000)));
+        config.maxRequestBytes = std::min<std::uint32_t>(
+            32768, std::max<std::uint32_t>(1024,
+                sConfigMgr->GetOption<std::uint32_t>(
+                    "CoaBots.HumanLike.Model.MaxRequestBytes", 8192)));
+        config.maxResponseBytes = std::min<std::uint32_t>(
+            16384, std::max<std::uint32_t>(256,
+                sConfigMgr->GetOption<std::uint32_t>(
+                    "CoaBots.HumanLike.Model.MaxResponseBytes", 4096)));
 
         std::uint32_t const configuredWorkers =
             sConfigMgr->GetOption<std::uint32_t>(
