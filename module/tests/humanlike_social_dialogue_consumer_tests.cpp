@@ -74,8 +74,10 @@ int main()
     assert(consumer.Metrics().staleOrMissing == 1);
     assert(inbox.Metrics().depth == 1);
 
-    // Restore original context and wait out the pair cooldown: the candidate is now eligible.
+    // The old candidate expires. A fresh result for the still-current context
+    // can be consumed after the pair cooldown has elapsed.
     live.nowMs += 31000;
+    assert(inbox.Store(MakeCompletion(live, live.nowMs + 100), live.nowMs));
     assert(consumer.TryConsume(inbox, live, out));
 
     // Counterparty-specific cooldowns are independent.
