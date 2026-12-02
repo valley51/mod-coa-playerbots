@@ -194,7 +194,14 @@ namespace
                         std::clamp(relationship.scores.trust, 0, 100));
                     context.relationshipConflict = static_cast<std::uint16_t>(
                         std::clamp(relationship.scores.conflict, 0, 100));
+                    context.relationshipTier = HumanLike::Classify(relationship.scores);
                 }
+                HumanLike::MemorySummary const history =
+                    HumanLike::GlobalMemoryLedger().Summary(
+                        context.botGuid, HumanLike::MemoryEventType::DialogueInteraction,
+                        static_cast<std::uint32_t>(context.interaction), context.counterpartyGuid);
+                context.conversationCount = static_cast<std::uint16_t>(
+                    std::min<std::uint64_t>(1000, history.eventCount));
 
                 HumanLike::ModelRequest request;
                 if (!HumanLike::BuildSocialDialogueRequest(context, request))
@@ -252,7 +259,14 @@ namespace
                     std::clamp(relationship.scores.trust, 0, 100));
                 context.relationshipConflict = static_cast<std::uint16_t>(
                     std::clamp(relationship.scores.conflict, 0, 100));
+                context.relationshipTier = HumanLike::Classify(relationship.scores);
             }
+            HumanLike::MemorySummary const history =
+                HumanLike::GlobalMemoryLedger().Summary(
+                    context.botGuid, HumanLike::MemoryEventType::DialogueInteraction,
+                    static_cast<std::uint32_t>(context.interaction), context.counterpartyGuid);
+            context.conversationCount = static_cast<std::uint16_t>(
+                std::min<std::uint64_t>(1000, history.eventCount));
 
             HumanLike::ModelResult result;
             if (!HumanLike::GlobalSocialDialogueConsumer().TryConsume(
