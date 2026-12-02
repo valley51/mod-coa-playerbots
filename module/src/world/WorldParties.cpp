@@ -320,7 +320,8 @@ namespace
         HumanLike::GlobalMemoryLedger().Record(
             context.botGuid, HumanLike::MemoryEventType::DialogueInteraction,
             0, context.counterpartyGuid, 1, HumanLike::MemoryImportance::Normal);
-    }}
+    }
+}
 
 namespace WorldParties
 {
