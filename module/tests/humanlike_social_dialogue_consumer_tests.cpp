@@ -72,7 +72,9 @@ int main()
     changed.nowMs += 31000;
     assert(!consumer.TryConsume(inbox, changed, out));
     assert(consumer.Metrics().staleOrMissing == 1);
-    assert(inbox.Metrics().depth == 1);
+    // Take() prunes the expired old-context candidate instead of retaining stale text.
+    assert(inbox.Metrics().depth == 0);
+    assert(inbox.Metrics().droppedExpired >= 1);
 
     // The old candidate expires. A fresh result for the still-current context
     // can be consumed after the pair cooldown has elapsed.
