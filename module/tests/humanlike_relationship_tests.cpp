@@ -19,6 +19,13 @@ int main()
     assert(scores.affinity == 23);
     assert(scores.trust == 20);
     assert(Classify(scores) == RelationshipTier::Friend);
+    assert(SocialInitiativeModifier(scores) > 0);
+    assert(PartyAffinityModifier(scores) > 0);
+
+    RelationshipScores hostile;
+    hostile.conflict = 500;
+    assert(SocialInitiativeModifier(hostile) == -15);
+    assert(PartyAffinityModifier(hostile) == -12);
 
     std::uint64_t decayAt = 1000;
     Decay(scores, decayAt, decayAt + RELATIONSHIP_DECAY_INTERVAL_MS * 3);
