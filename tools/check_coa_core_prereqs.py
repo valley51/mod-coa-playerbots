@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-import sys
-
-from mirror_coa_module import mirror
+try:
+    from .mirror_coa_module import mirror
+except ImportError:  # direct script execution
+    from mirror_coa_module import mirror
 
 REQUIRED_CORE_TOKENS = {
     "src/server/game/Server/WorldSession.h": ("class LoginQueryHolder",),
@@ -64,7 +65,7 @@ def main() -> int:
     missing = inspect_core(args.core_root)
     if not args.skip_mirror_check:
         try:
-            changed, mirror_problems = mirror(args.module_src, args.core_root, check=True)
+            _, mirror_problems = mirror(args.module_src, args.core_root, check=True)
         except (OSError, RuntimeError) as exc:
             missing.append(f"module mirror check failed: {exc}")
         else:
