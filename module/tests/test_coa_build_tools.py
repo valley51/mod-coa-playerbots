@@ -54,6 +54,13 @@ class CoABuildToolsTests(unittest.TestCase):
                 core_root / "modules/mod-coa-playerbots/src/humanlike/ModelRuntime.h"
             ).read_text(encoding="utf-8"))
 
+            stale = core_root / "modules/mod-coa-playerbots/src/OldRemoved.cpp"
+            stale.write_text("int stale;\\n", encoding="utf-8")
+            changed, problems = mirror(module_src, core_root, check=True)
+            self.assertEqual(changed, 0)
+            self.assertTrue(any("stale destination" in problem for problem in problems))
+            self.assertTrue(stale.exists())  # mirror is deliberately non-destructive
+
     def test_mirror_rejects_non_core_directory(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
