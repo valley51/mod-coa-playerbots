@@ -187,6 +187,8 @@ namespace HumanLike
                     continue;
                 RelationshipRecord record = found->second;
                 Decay(record.scores, record.lastDecayAtMs, nowMs);
+                if (Classify(record.scores) == RelationshipTier::Unknown)
+                    continue;
                 result.push_back(std::move(record));
             }
             std::sort(result.begin(), result.end(), [nowMs](RelationshipRecord const& a, RelationshipRecord const& b)
