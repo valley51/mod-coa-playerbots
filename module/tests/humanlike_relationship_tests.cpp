@@ -27,6 +27,17 @@ int main()
     assert(SocialInitiativeModifier(hostile) == -15);
     assert(PartyAffinityModifier(hostile) == -12);
 
+    RelationshipScores rival;
+    for (int i = 0; i < 6; ++i)
+        ApplyDelta(rival, DeltaFor(MemoryEventType::PvPConflict));
+    assert(rival.conflict == 30);
+    assert(Classify(rival) == RelationshipTier::Rival);
+
+    RelationshipScores saturated;
+    ApplyDelta(saturated, DeltaFor(MemoryEventType::PlayerHelped, 1000));
+    assert(saturated.affinity == RELATIONSHIP_SCORE_MAX);
+    assert(saturated.trust == RELATIONSHIP_SCORE_MAX);
+
     std::uint64_t decayAt = 1000;
     Decay(scores, decayAt, decayAt + RELATIONSHIP_DECAY_INTERVAL_MS * 3);
     assert(scores.affinity == 20);
