@@ -312,6 +312,25 @@ namespace HumanLike
             responseBody = raw.substr(headerEnd + 4);
             if (responseBody.empty() || responseBody.size() > MAX_RESPONSE_BYTES)
                 return LocalHttpStatus::InternalError;
+            std::size_t const lengthHeader = headers.find("Content-Length:");
+            if (lengthHeader == std::string::npos)
+                return LocalHttpStatus::InternalError;
+            std::size_t const valueStart = lengthHeader + sizeof("Content-Length:") - 1;
+            std::size_t const valueEnd = headers.find("\r\n", valueStart);
+            std::string const lengthText = headers.substr(valueStart,
+                valueEnd == std::string::npos ? std::string::npos : valueEnd - valueStart);
+            std::size_t expectedLength = 0;
+            try
+            {
+                expectedLength = static_cast<std::size_t>(std::stoul(lengthText));
+            }
+            catch (...)
+            {
+                return LocalHttpStatus::InternalError;
+            }
+            if (!expectedLength || expectedLength > MAX_RESPONSE_BYTES ||
+                responseBody.size() != expectedLength)
+                return LocalHttpStatus::InternalError;
             return LocalHttpStatus::Success;
         }
 
