@@ -173,13 +173,33 @@ namespace HumanLike
             return out;
         }
 
+        static char const* LocaleCode(ModelLocale locale)
+        {
+            switch (locale)
+            {
+                case ModelLocale::EnUS: return "en-US";
+                case ModelLocale::ZhCN: return "zh-CN";
+                case ModelLocale::ZhTW: return "zh-TW";
+                case ModelLocale::FrFR: return "fr-FR";
+                case ModelLocale::DeDE: return "de-DE";
+                case ModelLocale::EsES: return "es-ES";
+                case ModelLocale::PtBR: return "pt-BR";
+                case ModelLocale::RuRU: return "ru-RU";
+                case ModelLocale::KoKR: return "ko-KR";
+            }
+            return "en-US";
+        }
+
         static std::string BuildPrompt(ModelRequest const& request)
         {
             // contextJson is produced by trusted C++ serializers. It is bounded and
             // rejected if it contains fields commonly used for credentials or PII.
-            return "Return one short advisory text only. Do not issue commands or actions. "
-                "Task=" + std::to_string(static_cast<unsigned>(request.task)) +
-                "; Locale=" + std::to_string(static_cast<unsigned>(request.locale)) +
+            return "Write exactly one brief, natural in-game dialogue candidate in " +
+                std::string(LocaleCode(request.locale)) +
+                ". Use only the supplied context. Do not reveal numeric fields, invent "
+                "specific facts, issue commands, suggest gameplay actions, or use markup. "
+                "Return plain text only. Task=" +
+                std::to_string(static_cast<unsigned>(request.task)) +
                 "; Context=" + request.contextJson;
         }
 
