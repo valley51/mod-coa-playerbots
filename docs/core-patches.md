@@ -189,6 +189,28 @@ Both `SwitchSpecialization` and `SetTalentRank` are `public` members of
 no visibility change inside that class is needed at all — this patch only
 adds two new file-scope functions with external linkage next to it.
 
+**Applying the bridge safely:** this repository now includes an idempotent,
+opt-in patch helper. From the parent directory containing both repositories,
+run a dry-run first, inspect the target checkout, then apply explicitly:
+
+```bash
+python mod-coa-playerbots/tools/apply_coa_core_bridge.py --core-root azerothcore-wotlk-coa
+python mod-coa-playerbots/tools/apply_coa_core_bridge.py --core-root azerothcore-wotlk-coa --apply
+```
+
+The helper verifies the expected `AscensionClassService`, `SetTalentRank`
+and `SwitchSpecialization` signatures before editing. It creates the bridge
+header, adds the include, and inserts two forwarding functions immediately
+before `AddAscensionCompatScripts()`. It refuses unknown/partial source
+layouts and is idempotent; it does not commit or push changes to the core repo.
+Always inspect `git diff` in the core checkout after applying it.
+
+The public CoA core `main` snapshot checked for P0-A6-M
+(`538faa963fa7cc1b1bfd468cbf15bcbd191e77a4`) already contains the bot
+login/query-holder and `Group::GetRolls()` APIs, but did not contain this
+bridge header/forwarders. A local core checkout may differ; the helper checks
+the actual files rather than assuming a particular branch state.
+
 **Module-side changes this enables** (already committed in this repo):
 `BotMgr::LearnSpecialization` now calls `AscensionClassServiceBridge::
 SwitchSpecialization()` once per spec change and `AscensionClassServiceBridge::
