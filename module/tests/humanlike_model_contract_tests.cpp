@@ -9,6 +9,32 @@
 
 namespace
 {
+    class FakeModelProvider final : public HumanLike::IModelProvider
+    {
+    public:
+        HumanLike::ModelProviderStatus nextStatus = HumanLike::ModelProviderStatus::Success;
+
+        HumanLike::ModelProviderStatus Generate(
+            HumanLike::ModelRequest const& request,
+            HumanLike::ModelResult& result) override
+        {
+            if (request.cancellation.IsCancelled())
+                return HumanLike::ModelProviderStatus::Cancelled;
+            if (nextStatus != HumanLike::ModelProviderStatus::Success)
+                return nextStatus;
+            result.requestId = request.requestId;
+            result.task = request.task;
+            result.locale = request.locale;
+            result.generatedAtMs = 100;
+            result.expiresAtMs = request.deadlineAtMs;
+            result.confidence = 90;
+            result.text = "A trusted provider returned an advisory line.";
+            return HumanLike::ModelProviderStatus::Success;
+        }
+
+        char const* Name() const override { return "fake"; }
+    };
+
     HumanLike::ModelRequest MakeRequest(
         std::uint64_t botGuid,
         std::uint64_t contextKey,
@@ -63,6 +89,13 @@ int main()
     assert(taken.botGuid == 100);
     assert(taken.priority == ModelPriority::Interactive);
     assert(taken.requestId != 0);
+    ModelRequest inFlightDuplicate = MakeRequest(100, 1);
+    assert(queue.Enqueue(inFlightDuplicate, 141) == ModelEnqueueResult::Coalesced);
+
+    FakeModelProvider provider;
+    ModelResult providerResult;
+    assert(provider.Generate(taken, providerResult) == ModelProviderStatus::Success);
+    assert(ValidateModelResult(taken, providerResult, 200));
 
     // Strict result validation: request/task/locale, expiry, lifetime, text, markup and confidence.
     ModelResult good = MakeResult(taken);
@@ -105,7 +138,9 @@ int main()
     assert(ValidateModelResult(taken, mismatch, 200).error == ModelValidationError::InvalidConfidence);
 
     // A result from a cancelled bot/request must not be accepted.
-    taken.cancellation.Cancel();
+    assert(queue.Cancel(taken.requestId)); // cancellation reaches an already-running provider token
+    assert(taken.cancellation.IsCancelled());
+    assert(provider.Generate(taken, providerResult) == ModelProviderStatus::Cancelled);
     assert(ValidateModelResult(taken, good, 200).error == ModelValidationError::Expired);
     ModelRequest discarded;
     assert(queue.TakeNext(200, discarded));
@@ -119,10 +154,17 @@ int main()
     ModelResult cacheResult = MakeResult(cacheTaken);
     cacheResult.expiresAtMs = 1200;
     assert(queue.CachePutForContext(cacheTaken, cacheResult, 400, 500));
+    queue.Complete(cacheTaken.requestId);
     ModelResult cached;
     assert(queue.CacheGet(cacheTaken.botGuid, cacheTaken.task, cacheTaken.locale, 444, 500, cached));
     assert(cached.text == cacheResult.text);
     assert(!queue.CacheGet(cacheTaken.botGuid, cacheTaken.task, cacheTaken.locale, 444, 1000, cached));
+
+    // Cache keys are bot-scoped, and invalid provider output can never enter the cache.
+    assert(!queue.CacheGet(9999, cacheTaken.task, cacheTaken.locale, 444, 500, cached));
+    ModelResult invalidCache = cacheResult;
+    invalidCache.text = "<unsafe>";
+    assert(!queue.CachePutForContext(cacheTaken, invalidCache, 500, 100));
 
     // Expired and cancelled requests are discarded before dispatch.
     ModelRequest expired = MakeRequest(500, 5, ModelTask::DialogueCandidate, ModelPriority::Normal, 600);
@@ -136,7 +178,13 @@ int main()
     assert(queue.Enqueue(cancelB, 700) == ModelEnqueueResult::Queued);
     assert(queue.CancelBot(600) == 2);
     assert(!queue.TakeNext(701, taken));
-    assert(queue.Metrics().cancelled == 2);
+    ModelRequest inFlightCancel = MakeRequest(601, 61);
+    assert(queue.Enqueue(inFlightCancel, 702) == ModelEnqueueResult::Queued);
+    ModelRequest inFlightTaken;
+    assert(queue.TakeNext(703, inFlightTaken));
+    assert(queue.CancelBot(601) == 1);
+    assert(inFlightTaken.cancellation.IsCancelled());
+    assert(queue.Metrics().cancelled == 3);
 
     // Circuit breaker opens after repeated provider failures and allows one half-open probe.
     ModelRequestQueue circuit(8, 8, 2, 3000);
@@ -154,7 +202,16 @@ int main()
     assert(circuit.Enqueue(secondProbe, 3102) == ModelEnqueueResult::Queued);
     assert(!circuit.TakeNext(3102, cacheTaken)); // no concurrent half-open probe
     circuit.ReportProviderSuccess();
+    circuit.Complete(taken.requestId);
     assert(circuit.ProviderAllowed(3103));
+    assert(circuit.TakeNext(3104, cacheTaken));
+    circuit.Complete(cacheTaken.requestId);
+
+    FakeModelProvider failingProvider;
+    failingProvider.nextStatus = ModelProviderStatus::Timeout;
+    assert(failingProvider.Generate(cacheTaken, providerResult) == ModelProviderStatus::Timeout);
+    failingProvider.nextStatus = ModelProviderStatus::Unavailable;
+    assert(failingProvider.Generate(cacheTaken, providerResult) == ModelProviderStatus::Unavailable);
 
     // Input bounds and task-specific response length caps.
     ModelRequest invalid = MakeRequest(0, 1);
