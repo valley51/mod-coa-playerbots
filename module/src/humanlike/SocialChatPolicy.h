@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <limits>
 
 namespace HumanLike
 {
@@ -96,6 +98,81 @@ namespace HumanLike
             case HumanChatIntent::Ignore: break;
         }
         return SocialInteractionKind::Greeting;
+    }
+
+    class SocialChatRequestGate
+    {
+    public:
+        static constexpr std::uint64_t DEFAULT_COOLDOWN_MS = 15000;
+        static constexpr std::size_t MAX_PAIRS = 4096;
+
+        explicit SocialChatRequestGate(std::uint64_t cooldownMs = DEFAULT_COOLDOWN_MS)
+            : _cooldownMs(std::max<std::uint64_t>(1000, cooldownMs))
+        {
+        }
+
+        bool TryAcquire(std::uint64_t botGuid, std::uint64_t playerGuid, std::uint64_t nowMs)
+        {
+            if (!botGuid || !playerGuid || botGuid == playerGuid || !nowMs)
+                return false;
+            PairKey key{botGuid, playerGuid};
+            auto found = _lastSubmitted.find(key);
+            if (found != _lastSubmitted.end() &&
+                (nowMs < found->second || nowMs - found->second < _cooldownMs))
+                return false;
+
+            if (_lastSubmitted.size() >= MAX_PAIRS &&
+                _lastSubmitted.find(key) == _lastSubmitted.end())
+            {
+                auto oldest = _lastSubmitted.begin();
+                for (auto it = _lastSubmitted.begin(); it != _lastSubmitted.end(); ++it)
+                    if (it->second < oldest->second)
+                        oldest = it;
+                _lastSubmitted.erase(oldest);
+            }
+            _lastSubmitted[key] = nowMs;
+            return true;
+        }
+
+        void Forget(std::uint64_t guid)
+        {
+            for (auto it = _lastSubmitted.begin(); it != _lastSubmitted.end();)
+            {
+                if (it->first.bot == guid || it->first.player == guid)
+                    it = _lastSubmitted.erase(it);
+                else
+                    ++it;
+            }
+        }
+
+        void Clear() { _lastSubmitted.clear(); }
+
+    private:
+        struct PairKey
+        {
+            std::uint64_t bot = 0;
+            std::uint64_t player = 0;
+            bool operator==(PairKey const& other) const
+            {
+                return bot == other.bot && player == other.player;
+            }
+        };
+        struct PairHash
+        {
+            std::size_t operator()(PairKey const& key) const
+            {
+                std::uint64_t value = key.bot ^ (key.player * 0x9e3779b97f4a7c15ULL);
+                return static_cast<std::size_t>(value ^ (value >> 32));
+            }
+        };
+        const std::uint64_t _cooldownMs;
+        std::unordered_map<PairKey, std::uint64_t, PairHash> _lastSubmitted;
+    };
+
+    inline SocialChatRequestGate& GlobalSocialChatRequestGate()
+    {
+        static SocialChatRequestGate gate;
+        return gate;
     }
 }
 
