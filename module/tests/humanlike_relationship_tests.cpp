@@ -102,5 +102,9 @@ int main()
     assert(boundedTop.size() == 2);
     assert(bounded.Metrics().evicted == 1);
 
+    auto staleTop = store.Top(100, 10,
+        disband.occurredAtMs + RELATIONSHIP_DECAY_INTERVAL_MS * 10);
+    assert(staleTop.empty()); // fully decayed edges no longer influence social recommendations
+
     std::cout << "HumanLike relationship policy/store tests passed\n";
 }
