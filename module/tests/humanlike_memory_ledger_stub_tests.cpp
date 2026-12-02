@@ -16,6 +16,7 @@ int main()
 
     ledger.Record(1001, MemoryEventType::TaskStarted, 77, 0, 3, MemoryImportance::Normal);
     ledger.Record(1001, MemoryEventType::TaskCompleted, 77, 0, 42, MemoryImportance::High);
+    ledger.Record(1001, MemoryEventType::PlayerHelped, 0, 2002, 1, MemoryImportance::High);
 
     auto recent = ledger.Recent(1001);
     assert(recent.size() == 2);
@@ -29,6 +30,12 @@ int main()
     MemorySummary summary = ledger.Summary(1001, MemoryEventType::TaskCompleted, 77);
     assert(summary.eventCount == 1);
     assert(summary.lastValue == 42);
+
+    auto relationships = ledger.TopRelationships(1001, 8);
+    assert(relationships.size() == 1);
+    assert(relationships.front().key.otherGuid == 2002);
+    assert(relationships.front().scores.trust == 5);
+    assert(relationships.front().Tier(relationships.front().lastInteractionAtMs) == RelationshipTier::Acquaintance);
 
     ledger.Shutdown();
     std::cout << "HumanLike memory ledger stub integration tests passed\n";
