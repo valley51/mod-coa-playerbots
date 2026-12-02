@@ -324,6 +324,12 @@ namespace
             HumanLike::GlobalModelAdvisoryInbox(), context, result))
             return;
 
+        // Only one companion may speak in a group turn window, even when both
+        // directional model candidates complete during the same World update.
+        if (!HumanLike::GlobalSocialChatRequestGate().TryAcquireGroupEvent(
+            group->GetGUID().GetCounter(), context.nowMs))
+            return;
+
         // ModelResultValidator has already rejected control characters and markup.
         // Run the normal group-chat script gate before constructing a PARTY packet.
         std::string message = result.text;
@@ -347,7 +353,8 @@ namespace
             bot->GetName(), message.size());
         HumanLike::GlobalMemoryLedger().Record(
             context.botGuid, HumanLike::MemoryEventType::DialogueInteraction,
-            0, context.counterpartyGuid, 1, HumanLike::MemoryImportance::Normal);
+            static_cast<std::uint32_t>(context.interaction), context.counterpartyGuid, 1,
+            HumanLike::MemoryImportance::Normal);
     }
 }
 
