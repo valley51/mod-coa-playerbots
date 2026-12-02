@@ -25,7 +25,7 @@ namespace
             result.requestId = request.requestId;
             result.task = request.task;
             result.locale = request.locale;
-            result.generatedAtMs = 100;
+            result.generatedAtMs = request.createdAtMs;
             result.expiresAtMs = request.deadlineAtMs;
             result.confidence = 90;
             result.text = "A trusted provider returned an advisory line.";
@@ -218,6 +218,8 @@ int main()
     assert(queue.Enqueue(invalid, 800) == ModelEnqueueResult::Invalid);
     invalid = MakeRequest(800, 8);
     invalid.contextJson.assign(4097, 'x');
+    assert(queue.Enqueue(invalid, 800) == ModelEnqueueResult::Invalid);
+    invalid = MakeRequest(800, 8, ModelTask::DialogueCandidate, ModelPriority::Normal, 800 + 120001);
     assert(queue.Enqueue(invalid, 800) == ModelEnqueueResult::Invalid);
 
     std::cout << "HumanLike model contract tests passed\n";
