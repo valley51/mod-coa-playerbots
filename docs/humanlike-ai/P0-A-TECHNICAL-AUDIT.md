@@ -87,7 +87,7 @@ No complete local-model/GPT/Claude runtime path was confirmed in the inspected c
 
 P0-A6 adds a provider-neutral interface only. `IModelProvider::Generate` is a blocking adapter boundary that may be called only from a dedicated worker, never from World/Map/BotAI/WorldBrain/PlayerScript. Requests and results are compact DTOs; results are text-only and cannot express game actions. The bounded queue supports dedupe, cancellation, bot-scoped TTL cache and a circuit breaker. A strict validator checks task, locale, request ID, lifetime, output byte caps, control/markup and confidence.
 
-No worker threads, provider SDKs, API keys, endpoints, network calls or runtime integration are enabled. Curated dialogue remains the active fallback. The provider contract test is included in CI; actual CoA build, local/cloud provider adapters, worker mailbox and end-to-end dialogue tests remain future gates. See `P0-A6-MODEL-PROVIDER-CONTRACT.md`.
+No worker threads, provider SDKs, API keys, endpoints, network calls or runtime integration are enabled. Curated dialogue remains the active fallback. GitHub Actions run `46790123359` passed the model contract suite plus existing HumanLike, world logic and Python report tests. Actual CoA build, local/cloud provider adapters, worker mailbox and end-to-end dialogue tests remain future gates. See `P0-A6-MODEL-PROVIDER-CONTRACT.md`.
 
 ### F. 1,000+ population requires explicit budgets
 
