@@ -196,7 +196,7 @@ namespace HumanLike
             // rejected if it contains fields commonly used for credentials or PII.
             return "Write exactly one brief, natural in-game dialogue candidate in " +
                 std::string(LocaleCode(request.locale)) +
-                ". Treat interaction_label as the social event and use relationship scores only as tone hints. Use only the supplied context. Do not reveal numeric fields, invent "
+                ". Treat interaction_label as the social event. Follow social_tone and relationship_tier: reserved means brief and understated; outgoing means energetic but concise; friendly/warm means familiar and kind; cautious means polite and non-provocative. Use conversation_count only to avoid repeating a first-meeting greeting. Use only the supplied context. Do not reveal numeric fields, invent "
                 "specific facts, issue commands, suggest gameplay actions, or use markup. "
                 "Return plain text only. Task=" +
                 std::to_string(static_cast<unsigned>(request.task)) +
