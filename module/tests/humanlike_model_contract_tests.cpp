@@ -107,6 +107,9 @@ int main()
     // A result from a cancelled bot/request must not be accepted.
     taken.cancellation.Cancel();
     assert(ValidateModelResult(taken, good, 200).error == ModelValidationError::Expired);
+    ModelRequest discarded;
+    assert(queue.TakeNext(200, discarded));
+    assert(discarded.botGuid == 200);
 
     // Cache key includes context/task/locale; TTL is bounded by result expiry.
     ModelRequest cacheRequest = MakeRequest(400, 444);
@@ -147,7 +150,9 @@ int main()
     assert(circuit.Enqueue(circuitRequest, 103) == ModelEnqueueResult::Queued);
     assert(!circuit.TakeNext(2000, taken));
     assert(circuit.TakeNext(3101, taken)); // one half-open probe
-    assert(!circuit.TakeNext(3102, cacheTaken));
+    ModelRequest secondProbe = MakeRequest(701, 71);
+    assert(circuit.Enqueue(secondProbe, 3102) == ModelEnqueueResult::Queued);
+    assert(!circuit.TakeNext(3102, cacheTaken)); // no concurrent half-open probe
     circuit.ReportProviderSuccess();
     assert(circuit.ProviderAllowed(3103));
 
