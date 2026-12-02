@@ -2,6 +2,7 @@
 #define COA_PLAYERBOTS_HUMANLIKE_MODEL_REQUEST_QUEUE_H
 
 #include "humanlike/ModelProvider.h"
+#include "humanlike/ModelResultValidator.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -19,8 +20,7 @@ namespace HumanLike
         Queued,
         Coalesced,
         Invalid,
-        QueueFull,
-        CircuitOpen
+        QueueFull
     };
 
     struct ModelQueueMetrics
@@ -42,6 +42,7 @@ namespace HumanLike
     {
         struct RequestKey
         {
+            std::uint64_t botGuid = 0;
             std::uint64_t botGuid = 0;
             std::uint64_t contextKey = 0;
             ModelTask task = ModelTask::DialogueCandidate;
@@ -75,7 +76,8 @@ namespace HumanLike
 
             bool operator==(CacheKey const& other) const
             {
-                return contextKey == other.contextKey && task == other.task && locale == other.locale;
+                return botGuid == other.botGuid && contextKey == other.contextKey &&
+                    task == other.task && locale == other.locale;
             }
         };
 
@@ -83,7 +85,8 @@ namespace HumanLike
         {
             std::size_t operator()(CacheKey const& key) const
             {
-                std::uint64_t value = key.contextKey ^
+                std::uint64_t value = key.botGuid ^
+                    (key.contextKey * 0x9e3779b97f4a7c15ULL) ^
                     (std::uint64_t(key.task) << 53) ^ (std::uint64_t(key.locale) << 59);
                 value ^= value >> 30;
                 value *= 0xbf58476d1ce4e5b9ULL;
@@ -116,7 +119,8 @@ namespace HumanLike
             std::lock_guard<std::mutex> lock(_mutex);
             if (!request.botGuid || !request.deadlineAtMs || request.deadlineAtMs <= nowMs ||
                 request.contextJson.size() > MAX_CONTEXT_BYTES ||
-                request.maxResponseChars == 0 || request.maxResponseChars > MAX_RESPONSE_CHARS ||
+                request.maxResponseBytes == 0 || request.maxResponseBytes > MAX_RESPONSE_CHARS ||
+                request.deadlineAtMs - nowMs > MAX_REQUEST_LIFETIME_MS ||
                 !IsValidTask(request.task) || !IsValidLocale(request.locale) ||
                 !IsValidPriority(request.priority))
             {
@@ -245,11 +249,13 @@ namespace HumanLike
             return cancelled;
         }
 
-        bool CacheGet(ModelTask task, ModelLocale locale, std::uint64_t contextKey,
-            std::uint64_t nowMs, ModelResult& out)
+        bool CacheGet(std::uint64_t botGuid, ModelTask task, ModelLocale locale,
+            std::uint64_t contextKey, std::uint64_t nowMs, ModelResult& out)
         {
+            if (!botGuid)
+                return false;
             std::lock_guard<std::mutex> lock(_mutex);
-            CacheKey const key{contextKey, task, locale};
+            CacheKey const key{botGuid, contextKey, task, locale};
             auto found = _cache.find(key);
             if (found == _cache.end())
                 return false;
@@ -263,13 +269,14 @@ namespace HumanLike
             return true;
         }
 
-        bool CachePutForContext(ModelResult result, std::uint64_t contextKey,
+        bool CachePutForContext(ModelRequest const& request, ModelResult result,
             std::uint64_t nowMs, std::uint64_t ttlMs)
         {
-            if (!ttlMs || result.expiresAtMs <= nowMs)
+            if (!request.botGuid || !ttlMs ||
+                !ValidateModelResult(request, result, nowMs))
                 return false;
             std::lock_guard<std::mutex> lock(_mutex);
-            CacheKey const key{contextKey, result.task, result.locale};
+            CacheKey const key{request.botGuid, request.contextKey, request.task, request.locale};
             PutCacheLocked(key, std::move(result), nowMs, ttlMs);
             return true;
         }
@@ -316,6 +323,7 @@ namespace HumanLike
     private:
         static constexpr std::size_t MAX_CONTEXT_BYTES = 4096;
         static constexpr std::uint16_t MAX_RESPONSE_CHARS = 2048;
+        static constexpr std::uint64_t MAX_REQUEST_LIFETIME_MS = 120000;
 
         static bool IsValidTask(ModelTask task)
         {
