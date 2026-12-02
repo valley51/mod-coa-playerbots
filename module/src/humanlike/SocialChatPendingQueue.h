@@ -15,6 +15,7 @@ namespace HumanLike
         std::uint64_t botGuid = 0;
         std::uint64_t playerGuid = 0;
         SocialInteractionKind interaction = SocialInteractionKind::Question;
+        ModelLocale locale = ModelLocale::EnUS;
         std::uint64_t expiresAtMs = 0;
         bool requestSubmitted = false;
     };
