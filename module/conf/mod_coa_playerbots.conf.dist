@@ -617,9 +617,10 @@ CoaBots.HumanLike.MetricsLogIntervalMs = 60000
 # HUMANLIKE MEMORY LEDGER
 #
 # Apply dist/sql/2026_12_02_01_humanlike_memory_ledger.sql and then
+# dist/sql/2026_12_02_02_humanlike_relationship_store.sql before enabling.
 # CoaBots.HumanLike.Memory.Enable
 #     Description: Enable event capture, short-term memory cache and asynchronous persistence.
-#     Default:     0 (enable only after applying the SQL migration)
+#     Default:     0 (enable only after applying both SQL migrations)
 #
 # CoaBots.HumanLike.Memory.EventRetentionDays
 #     Description: Retention window for detailed episodic events.
