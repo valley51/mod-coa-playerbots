@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from tools.smoke_test_ollama import run_smoke_test, validate_endpoint
+from tools.smoke_test_ollama import NoRedirectHandler, run_smoke_test, validate_endpoint
 
 
 class FakeResponse:
@@ -52,6 +52,10 @@ class OllamaSmokeTests(unittest.TestCase):
             with self.subTest(endpoint=invalid):
                 with self.assertRaises(ValueError):
                     validate_endpoint(invalid)
+
+    def test_redirect_handler_refuses_all_redirects(self):
+        handler = NoRedirectHandler()
+        self.assertIsNone(handler.redirect_request(None, None, 302, "Found", {}, "http://example.com/"))
 
     def test_smoke_test_uses_only_synthetic_prompt_and_checks_installed_model(self):
         opener = FakeOpener([
