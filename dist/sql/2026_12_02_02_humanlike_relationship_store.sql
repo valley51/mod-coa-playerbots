@@ -1,6 +1,6 @@
 -- Directed HumanLike bot -> player relationship aggregates.
 -- Apply after 2026_12_02_01_humanlike_memory_ledger.sql and before enabling relationship-aware behavior.
--- Scores are bounded 0..1000. Relationship tier is derived in C++ from scores and event counts.
+-- Scores are bounded 0..100. Relationship tier is derived in C++ from scores and event counts.
 
 CREATE TABLE IF NOT EXISTS `mod_coa_bot_relationship` (
     `bot_guid` BIGINT UNSIGNED NOT NULL,
