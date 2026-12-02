@@ -13,6 +13,7 @@
 #include <exception>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -22,6 +23,7 @@ namespace HumanLike
     struct ModelWorkerPoolMetrics
     {
         std::uint64_t started = 0;
+        std::uint64_t stopped = 0;
         std::uint64_t completed = 0;
         std::uint64_t providerSuccess = 0;
         std::uint64_t providerFailures = 0;
@@ -63,7 +65,7 @@ namespace HumanLike
             std::lock_guard<std::mutex> lifecycle(_lifecycleMutex);
             if (_started.load(std::memory_order_acquire))
                 return true;
-            if (_providers.empty() || _providers.size() > MAX_WORKERS)
+            if (_everStarted || _providers.empty() || _providers.size() > MAX_WORKERS)
                 return false;
 
             _stopping.store(false, std::memory_order_release);
@@ -91,6 +93,8 @@ namespace HumanLike
                 return false;
             }
 
+            _everStarted = true;
+            _workerCount.store(_threads.size(), std::memory_order_release);
             _started.store(true, std::memory_order_release);
             return true;
         }
@@ -124,6 +128,7 @@ namespace HumanLike
                 if (thread.joinable())
                     thread.join();
             _threads.clear();
+            _workerCount.store(0, std::memory_order_release);
             _started.store(false, std::memory_order_release);
         }
 
@@ -133,13 +138,13 @@ namespace HumanLike
                 !_stopping.load(std::memory_order_acquire);
         }
 
-        std::size_t WorkerCount() const { return _threads.size(); }
+        std::size_t WorkerCount() const { return _workerCount.load(std::memory_order_acquire); }
 
         ModelWorkerPoolMetrics Metrics() const
         {
             std::lock_guard<std::mutex> lock(_metricsMutex);
             ModelWorkerPoolMetrics result = _metrics;
-            result.workerCount = _threads.size();
+            result.workerCount = _workerCount.load(std::memory_order_acquire);
             result.activeWorkers = _activeWorkers.load(std::memory_order_relaxed);
             result.running = IsRunning();
             return result;
@@ -166,11 +171,7 @@ namespace HumanLike
                 if (!_requests.TakeNext(NowMs(), request))
                 {
                     std::unique_lock<std::mutex> lock(_waitMutex);
-                    _workAvailable.wait_for(lock, std::chrono::milliseconds(IDLE_WAIT_MS),
-                        [this]
-                        {
-                            return _stopping.load(std::memory_order_acquire);
-                        });
+                    _workAvailable.wait_for(lock, std::chrono::milliseconds(IDLE_WAIT_MS));
                     continue;
                 }
 
@@ -232,11 +233,12 @@ namespace HumanLike
                             ++_metrics.providerExceptions;
                     }
 
-                    if (status == ModelProviderStatus::Success && posted)
+                    if (status == ModelProviderStatus::Success)
                     {
-                        _requests.CachePutForContext(request, std::move(result),
-                            completedAt, DEFAULT_RESULT_CACHE_TTL_MS);
                         _requests.ReportProviderSuccess();
+                        if (posted)
+                            _requests.CachePutForContext(request, std::move(result),
+                                completedAt, DEFAULT_RESULT_CACHE_TTL_MS);
                         std::lock_guard<std::mutex> lock(_metricsMutex);
                         ++_metrics.providerSuccess;
                     }
@@ -254,7 +256,7 @@ namespace HumanLike
 
             {
                 std::lock_guard<std::mutex> lock(_metricsMutex);
-                ++_metrics.started;
+                ++_metrics.stopped;
             }
         }
 
@@ -267,6 +269,8 @@ namespace HumanLike
         std::atomic_bool _stopping{false};
         std::atomic_bool _started{false};
         std::atomic_size_t _activeWorkers{0};
+        std::atomic_size_t _workerCount{0};
+        bool _everStarted = false;
         mutable std::mutex _lifecycleMutex;
         mutable std::mutex _metricsMutex;
         std::mutex _waitMutex;
