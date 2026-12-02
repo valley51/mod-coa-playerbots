@@ -18,14 +18,17 @@ REQUIRED_CORE_TOKENS = {
         "PLAYERHOOK_ON_AFTER_GROUP_CHAT",
         "PLAYERHOOK_ON_PETITION_OFFERED",
     ),
+    "src/server/game/Scripting/ScriptDefines/PlayerScript.cpp": ("PLAYERHOOK_ON_PETITION_OFFERED",),
     "src/server/game/Scripting/ScriptMgr.h": (
         "OnPlayerAfterChat",
         "OnPlayerCanUseChat",
         "OnPetitionOffered",
     ),
+    "src/server/game/Scripting/ScriptMgr.cpp": ("OnPetitionOffered",),
     "src/server/game/Chat/Chat.h": ("BuildChatPacket",),
     "src/server/game/Guilds/Guild.h": ("friend class BotMgr",),
     "src/server/game/DungeonFinding/LFGMgr.h": ("GetProposalIdForPlayer",),
+    "src/server/game/DungeonFinding/LFGMgr.cpp": ("GetProposalIdForPlayer",),
     "src/server/game/Handlers/PetitionsHandler.cpp": ("OnPetitionOffered",),
     "src/server/coa/AscensionClassServiceBridge.h": (
         "SwitchSpecialization",
