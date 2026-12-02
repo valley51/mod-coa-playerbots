@@ -62,6 +62,7 @@ namespace HumanLike
             return {ModelValidationError::Expired};
         if (result.expiresAtMs <= result.generatedAtMs ||
             result.expiresAtMs > request.deadlineAtMs ||
+            result.generatedAtMs < request.createdAtMs ||
             result.generatedAtMs > nowMs)
             return {ModelValidationError::InvalidLifetime};
         if (result.text.empty())
