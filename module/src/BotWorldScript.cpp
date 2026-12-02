@@ -25,6 +25,12 @@
 #include "WorldScript.h"
 #include "engine/SpecStrategyRegistry.h"
 
+#include <algorithm>
+#include <cstdint>
+#include <memory>
+#include <utility>
+#include <vector>
+
 namespace
 {
     void StartHumanLikeLocalModelIfEnabled()
