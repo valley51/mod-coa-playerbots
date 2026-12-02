@@ -283,11 +283,19 @@ has no whitelist entry in `azerothcore-wotlk-coa/.gitignore`, unlike
 | `tools/ra_client.py` | Wherever you run it from — talks to the running server over the network (RA console, port 3443 by default) | Dev/debug helper, not deployed anywhere; no core or client-side placement needed. |
 | `docs/`, `AGENTS.md`, `README.md` | Nowhere — reference only | Not deployed; these are for people (or Claude/Gemini) working on the module itself. |
 
-**There is no symlink between this repo and the build tree, intentionally**
-— every edit to a file in `module/src/` must be manually re-copied to
-`azerothcore-wotlk-coa/modules/mod-coa-playerbots/src/` before rebuilding.
-Forgetting this step is the single most common way to "fix a bug" that then
-doesn't show up live — always mirror before `ninja worldserver`.
+**There is no symlink between this repo and the build tree, intentionally.**
+After every module source edit, use the recursive mirror helper rather than
+copying only root-level files:
+
+```bash
+python tools/mirror_coa_module.py --core-root <core-checkout>
+python tools/mirror_coa_module.py --core-root <core-checkout> --check
+```
+
+It preserves nested directories, copies source/header files only, and never
+deletes destination files. The check mode also reports stale destination
+sources for manual review. Forgetting to mirror before rebuilding is a common
+way for a source fix not to appear in the live binary.
 
 ## 3. Building after a change
 
