@@ -116,7 +116,7 @@ namespace HumanLike
             case HumanChatIntent::Greeting: return SocialInteractionKind::Greeting;
             case HumanChatIntent::Question: return SocialInteractionKind::Question;
             case HumanChatIntent::Thanks: return SocialInteractionKind::BotHelpedPlayer;
-            case HumanChatIntent::HelpRequest: return SocialInteractionKind::Question;
+            case HumanChatIntent::HelpRequest: return SocialInteractionKind::PlayerAskedForHelp;
             case HumanChatIntent::Ignore: break;
         }
         return SocialInteractionKind::Greeting;
@@ -125,7 +125,7 @@ namespace HumanLike
     class SocialChatRequestGate
     {
     public:
-        static constexpr std::uint64_t DEFAULT_COOLDOWN_MS = 15000;
+        static constexpr std::uint64_t DEFAULT_COOLDOWN_MS = 30000;
         static constexpr std::size_t MAX_PAIRS = 4096;
 
         explicit SocialChatRequestGate(std::uint64_t cooldownMs = DEFAULT_COOLDOWN_MS)
