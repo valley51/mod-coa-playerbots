@@ -45,6 +45,7 @@ int main()
     assert(request.contextJson.find("\"relationship_tier\":\"friend\"") != std::string::npos);
     assert(request.contextJson.find("\"social_tone\":\"friendly\"") != std::string::npos);
     assert(request.contextJson.find("\"conversation_count\":7") != std::string::npos);
+    assert(request.contextJson.find("\"conversation_stage\":\"familiar\"") != std::string::npos);
 
     SocialDialogueContext reserved = context;
     reserved.sociability = 20;
@@ -52,6 +53,7 @@ int main()
     ModelRequest reservedRequest;
     assert(BuildSocialDialogueRequest(reserved, reservedRequest));
     assert(reservedRequest.contextJson.find("\"social_tone\":\"reserved\"") != std::string::npos);
+    assert(reservedRequest.contextJson.find("\"conversation_stage\":\"first_meeting\"") != std::string::npos);
 
     SocialDialogueContext rival = context;
     rival.relationshipTier = RelationshipTier::Rival;
