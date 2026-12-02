@@ -328,6 +328,19 @@ Acceptance:
 - no network call in world thread.
 - feature-off path is identical to existing behavior.
 
+### P0-A6-B implementation status
+
+Implemented the fixed worker execution primitives, still disabled and not wired into world/game runtime:
+- `humanlike/ModelWorkerPool.h`: fixed provider-per-worker pool, max 16 threads, one-shot lifecycle, bounded request dequeue, cancellation, exception handling, validation, cache/circuit reporting and graceful join.
+- `humanlike/ModelResultMailbox.h`: bounded 2,048 completion mailbox, bounded drain inspection, expiry, bot cancellation and shutdown clear. Completion DTOs carry GUID/context/request/status/result and a shared cancellation token; world consumers must recheck it before applying.
+- `ModelRequestQueue::CancelAll()`: cancels queued and in-flight requests during shutdown.
+- `humanlike_model_worker_tests.cpp`: fake-provider concurrency test with 1,000 unique bot requests served by four workers, max concurrency assertion, mailbox expiry/cancellation and in-flight bot cancellation.
+- CI and MSVC test runner include the worker/mailbox suite.
+
+Provider adapters must enforce deadlines and cooperative cancellation; C++ cannot safely kill a thread blocked inside a third-party SDK. No provider SDK, local model process, API key, runtime worker startup or WorldScript mailbox drain is enabled. See `docs/humanlike-ai/P0-A6-B-MODEL-WORKERS.md`.
+
+The synthetic 1,000-request test is not a live 1,000-bot server benchmark. Existing repository scope docs still say handful of companions and need reconciliation with the user's newer 1,000+ requirement before claiming production scale support.
+
 ## P0-A7 — Relationship persistence, rollout and migration
 
 **Goal:** Persist relationship aggregates safely. Persona remains in the existing `coa.bot_profile` PlayerSettings key; do not create a duplicate persona table.
