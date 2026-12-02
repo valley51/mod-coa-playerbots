@@ -92,6 +92,13 @@ def main():
                        cwd=directory, check=True)
         subprocess.run([str(model_runtime)], check=True)
 
+        advisory_inbox = Path(directory) / "humanlike_model_advisory_inbox_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_model_advisory_inbox_tests.cpp"),
+                        "/Fe:" + str(advisory_inbox)], cwd=directory, check=True)
+        subprocess.run([str(advisory_inbox)], check=True)
+
         local_model = Path(directory) / "humanlike_local_model_provider_tests.exe"
         subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
                         "/I" + str(module / "src"),
