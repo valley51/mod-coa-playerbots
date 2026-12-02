@@ -14,9 +14,15 @@ namespace HumanLike
 {
     struct ModelCompletion
     {
+        std::uint64_t requestId = 0;
         std::uint64_t botGuid = 0;
         std::uint64_t contextKey = 0;
+        std::uint64_t createdAtMs = 0;
+        std::uint64_t deadlineAtMs = 0;
         std::uint64_t completedAtMs = 0;
+        ModelTask task = ModelTask::DialogueCandidate;
+        ModelLocale locale = ModelLocale::EnUS;
+        std::uint16_t maxResponseBytes = 240;
         ModelProviderStatus status = ModelProviderStatus::InternalError;
         ModelCancellation cancellation;
         ModelResult result;
