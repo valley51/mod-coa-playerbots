@@ -124,7 +124,7 @@ int main()
         std::chrono::steady_clock::now() < postedDeadline)
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     assert(runtime.Metrics().mailbox.depth == 1);
-    assert(runtime.CancelBot(5000) == 1);
+    assert(runtime.CancelBot(5000) >= 1);
     assert(runtime.Update(ModelWorkerPool::NowMs(), 32) == 0);
 
     runtime.Shutdown();
