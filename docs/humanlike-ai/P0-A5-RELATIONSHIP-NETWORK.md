@@ -85,7 +85,8 @@ The shipped config remains disabled by default. The relationship table is additi
 - `humanlike_relationship_tests.cpp`: event scoring, classification, directed asymmetry, time decay, party-disband neutrality, PvP conflict, proximity non-inference and per-bot cache eviction.
 - `humanlike_memory_ledger_stub_tests.cpp`: relationship edge appears in the ledger's relationship query cache after a real social event.
 - Both suites are included in `tools/run_training_tests.py` and `.github/workflows/humanlike-tests.yml`.
-- CI verifies pure C++ policy/cache logic and the ledger stub contract. It does not replace the actual CoA core build, a live Character DB migration/restart test, or a 1,000+ bot server soak.
+- GitHub Actions run `46786647739` passed at commit `08d03a9f4ee832958ee64a5bde9e06eae3e64e9a`: all six standalone HumanLike C++ suites, open-world pure logic regression tests and Python report tests.
+- The CI validates pure C++ policy/cache logic and the ledger stub contract. It does not replace the actual CoA core build, a live Character DB migration/restart test, or a 1,000+ bot server soak.
 
 ## Remaining validation gates
 
