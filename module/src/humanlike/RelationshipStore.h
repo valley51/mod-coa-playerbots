@@ -267,6 +267,15 @@ namespace HumanLike
                     ++_metrics.evicted;
                 }
             }
+
+            if (_insertionOrder.size() > _globalCapacity * 2)
+            {
+                std::deque<RelationshipKey> compacted;
+                for (RelationshipKey const& key : _insertionOrder)
+                    if (_records.find(key) != _records.end())
+                        compacted.push_back(key);
+                _insertionOrder.swap(compacted);
+            }
         }
 
         const std::size_t _globalCapacity;
