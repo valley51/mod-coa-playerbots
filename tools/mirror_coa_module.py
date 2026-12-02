@@ -33,7 +33,9 @@ def mirror(module_src: Path, core_root: Path, check: bool = False) -> tuple[int,
     destination_root = core_root / "modules" / "mod-coa-playerbots" / "src"
     changed = 0
     problems: list[str] = []
-    for source in source_files(module_src):
+    sources = list(source_files(module_src))
+    source_relatives = {source.relative_to(module_src) for source in sources}
+    for source in sources:
         relative = source.relative_to(module_src)
         destination = destination_root / relative
         if destination.is_file() and destination.read_bytes() == source.read_bytes():
@@ -44,6 +46,15 @@ def mirror(module_src: Path, core_root: Path, check: bool = False) -> tuple[int,
             continue
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, destination)
+
+    if destination_root.exists():
+        for destination in sorted(destination_root.rglob("*")):
+            if destination.is_symlink():
+                problems.append(f"destination symlink (manual review required): {destination.relative_to(destination_root).as_posix()}")
+            elif destination.is_file() and destination.suffix.lower() in SOURCE_SUFFIXES:
+                relative = destination.relative_to(destination_root)
+                if relative not in source_relatives:
+                    problems.append(f"stale destination (not deleted): {relative.as_posix()}")
 
     if check and problems:
         return changed, problems
@@ -76,7 +87,7 @@ def main() -> int:
         return 0
 
     print(f"Mirrored/updated {changed} C++ source/header file(s).")
-    print("No destination files were deleted.")
+    if problems:\n        print("WARNING: stale destination files or symlinks need manual review:")\n        for problem in problems:\n            print(f"  - {problem}")\n    print("No destination files were deleted.")
     print("Re-run CMake configure before building if any new source file was added.")
     return 0
 
