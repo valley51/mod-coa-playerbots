@@ -20,6 +20,7 @@
 #include "TC9Sidecar.h"
 #include <algorithm>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 using namespace WorldBrainInternal;
@@ -266,11 +267,11 @@ namespace
             context.botGuid, context.counterpartyGuid, relationship))
         {
             context.relationshipAffinity = static_cast<std::uint16_t>(
-                std::clamp(relationship.scores.affinity, 0, 1000));
+                std::clamp(relationship.scores.affinity, 0, 100));
             context.relationshipTrust = static_cast<std::uint16_t>(
-                std::clamp(relationship.scores.trust, 0, 1000));
+                std::clamp(relationship.scores.trust, 0, 100));
             context.relationshipConflict = static_cast<std::uint16_t>(
-                std::clamp(relationship.scores.conflict, 0, 1000));
+                std::clamp(relationship.scores.conflict, 0, 100));
         }
 
         HumanLike::ModelRequest request;
