@@ -28,6 +28,8 @@ int main()
         SocialInteractionKind::BotHelpedPlayer);
     assert(ToSocialInteraction(HumanChatIntent::Question) ==
         SocialInteractionKind::Question);
+    assert(ToSocialInteraction(HumanChatIntent::HelpRequest) ==
+        SocialInteractionKind::PlayerAskedForHelp);
 
     SocialChatRequestGate gate(15000);
     assert(gate.TryAcquire(1, 2, 1000));
