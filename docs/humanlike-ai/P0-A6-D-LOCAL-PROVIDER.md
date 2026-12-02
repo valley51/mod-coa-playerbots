@@ -107,3 +107,9 @@ No production call to `ModelRuntime::Start` exists yet. This is intentional at t
 - Human-facing replies require three independent conditions: bots enabled, `CoaBots.HumanLike.Model.Enable=1`, and `CoaBots.HumanLike.SocialChat.Enable=1`. The new social-chat flag defaults to `0`.
 - Added standalone tests for local intent classification, word-boundary false positives, help intent mapping, locale detection, incoming/pair cooldowns, pending DTO lifecycle and GUID-free queue behavior.
 - The standalone CI validates pure policy/queue components. It does not compile the full `BotWorldScript.cpp` integration against the exact target CoA core, nor does it run a live player/bot party chat test. Full core/module build and live verification remain mandatory before enabling the feature.
+
+### P0-A6-K standalone CI verification
+
+- GitHub Actions run #270 passed on the current human-chat flow source tip `9fa8d0b21ed9899a87c1127c757671028eb8c7a2` on Ubuntu/GCC and Windows/MSVC.
+- The run includes the social chat policy and pending queue suites, in addition to the existing HumanLike, world logic and Python regression suites.
+- This remains standalone verification; it is not a full CoA core/module build or a live party chat integration test.
