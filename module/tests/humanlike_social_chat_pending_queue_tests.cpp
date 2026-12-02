@@ -7,6 +7,17 @@ int main()
 {
     using namespace HumanLike;
     SocialChatPendingQueue queue;
+    PendingHumanChatResponse intake;
+    intake.playerGuid = ObjectGuid::Create<HighGuid::Player>(300);
+    intake.interaction = SocialInteractionKind::Question;
+    intake.expiresAtMs = 6000;
+    assert(queue.Push(intake));
+    PendingHumanChatResponse intakePopped;
+    assert(queue.Pop(intakePopped));
+    assert(intakePopped.playerGuid == intake.playerGuid);
+    assert(!intakePopped.requestSubmitted);
+    assert(intakePopped.botGuid.IsEmpty());
+
     PendingHumanChatResponse item;
     item.botGuid = ObjectGuid::Create<HighGuid::Player>(100);
     item.playerGuid = ObjectGuid::Create<HighGuid::Player>(200);
