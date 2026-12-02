@@ -30,6 +30,24 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(payload)
             self.close_connection = True
             return
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "/ok")
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            return
+        if self.path == "/lowercase":
+            payload = b'{"response":"mock-ok"}'
+            self.send_response(200)
+            self.send_header("content-length", str(len(payload)))
+            self.send_header("content-type", "application/json")
+            self.send_header("connection", "close")
+            self.end_headers()
+            self.wfile.write(payload)
+            self.close_connection = True
+            return
         if self.path == "/truncated":
             payload = b'{"response":'
             self.send_response(200)
@@ -63,6 +81,8 @@ def main():
     try:
         cases = [
             ("/ok", 1500, 0),          # Success
+            ("/lowercase", 1500, 0),   # Header names are case-insensitive
+            ("/redirect", 1500, 3),    # Redirects are not followed
             ("/error", 1500, 3),       # Unavailable
             ("/truncated", 1500, 4),   # InternalError
         ]
