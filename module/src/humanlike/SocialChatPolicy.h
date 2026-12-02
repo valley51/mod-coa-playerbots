@@ -157,6 +157,28 @@ namespace HumanLike
             return true;
         }
 
+        bool TryAcquireIncoming(std::uint64_t playerGuid, std::uint64_t nowMs)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            if (!playerGuid || !nowMs)
+                return false;
+            auto found = _lastIncomingAt.find(playerGuid);
+            if (found != _lastIncomingAt.end() &&
+                (nowMs < found->second || nowMs - found->second < 3000))
+                return false;
+            if (_lastIncomingAt.size() >= MAX_PAIRS &&
+                _lastIncomingAt.find(playerGuid) == _lastIncomingAt.end())
+            {
+                auto oldest = _lastIncomingAt.begin();
+                for (auto it = _lastIncomingAt.begin(); it != _lastIncomingAt.end(); ++it)
+                    if (it->second < oldest->second)
+                        oldest = it;
+                _lastIncomingAt.erase(oldest);
+            }
+            _lastIncomingAt[playerGuid] = nowMs;
+            return true;
+        }
+
         void Forget(std::uint64_t guid)
         {
             std::lock_guard<std::mutex> lock(_mutex);
@@ -167,12 +189,14 @@ namespace HumanLike
                 else
                     ++it;
             }
+            _lastIncomingAt.erase(guid);
         }
 
         void Clear()
         {
             std::lock_guard<std::mutex> lock(_mutex);
             _lastSubmitted.clear();
+            _lastIncomingAt.clear();
         }
 
     private:
@@ -196,6 +220,7 @@ namespace HumanLike
         const std::uint64_t _cooldownMs;
         std::mutex _mutex;
         std::unordered_map<PairKey, std::uint64_t, PairHash> _lastSubmitted;
+        std::unordered_map<std::uint64_t, std::uint64_t> _lastIncomingAt;
     };
 
     inline SocialChatRequestGate& GlobalSocialChatRequestGate()
