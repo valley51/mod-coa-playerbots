@@ -240,7 +240,7 @@ namespace
                 std::min<unsigned>(100, brain->persona.sociability));
             context.interaction = pending.interaction;
             context.counterparty = HumanLike::SocialCounterpartyKind::RealPlayer;
-            context.locale = HumanLike::ModelLocale::EnUS;
+            context.locale = pending.locale;
 
             HumanLike::RelationshipRecord relationship;
             if (HumanLike::GlobalMemoryLedger().Relationship(
@@ -388,6 +388,7 @@ public:
         HumanLike::PendingHumanChatResponse pending;
         pending.playerGuid = player->GetGUID().GetCounter();
         pending.interaction = HumanLike::ToSocialInteraction(intent);
+        pending.locale = HumanLike::DetectHumanChatLocale(message);
         pending.expiresAtMs = nowMs + 8000;
         HumanLike::GlobalSocialChatPendingQueue().Push(pending);
     }
