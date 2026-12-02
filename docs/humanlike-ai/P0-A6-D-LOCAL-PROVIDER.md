@@ -87,3 +87,11 @@ No production call to `ModelRuntime::Start` exists yet. This is intentional at t
 - Successfully consumed candidates are currently recorded as a bot brain event, DEBUG log entry and `DialogueInteraction` memory event. They are not yet sent as PARTY chat. The repository snapshot does not expose the exact target-core chat dispatch API/signature, and bot-only temporary parties have no human recipient; do not infer that a visible chat line was delivered.
 - Added cross-platform standalone tests for cooldown, stale-context rejection, expiry pruning, independent counterparties and bot cleanup.
 - Latest known full cross-platform test before the final include-only cleanup is run #222; the newest branch commit is `fecbbf60b6485ad4f122ee993acfdb601501f323`, which requires its own CI confirmation.
+
+## P0-A6-J1/J2 — validated PARTY chat dispatch
+
+- Verified the target CoA core chat path against `Conquest-of-AzerothCore/azerothcore-wotlk-coa` main: `ChatHandler::BuildChatPacket(WorldPacket&, ChatMsg, Language, WorldObject const*, WorldObject const*, std::string_view, ...)`, `Group::BroadcastPacket(WorldPacket const*, bool, int group, ObjectGuid ignore)`, `Group::GetMemberGroup(ObjectGuid)`, and the group-chat script gates `OnPlayerCanUseChat` / `OnPlayerAfterChat`.
+- `WorldParties::ConsumePartyDialogue` now revalidates current group membership, calls the normal group-chat pre-send hook, builds a `CHAT_MSG_PARTY` / `LANG_UNIVERSAL` packet using the bot as sender, broadcasts only to the bot's subgroup, and invokes the normal after-chat hook.
+- The existing result validator rejects control characters and markup before delivery; the dispatch also enforces non-empty text and a 240-byte limit.
+- The consumer's per-directed-pair cooldown remains 30 seconds. No model/network I/O occurs during dispatch.
+- This is a source-level API match, not yet a full CoA module compile or live-client verification. Temporary parties currently contain companion bots only; a human player will not see those party messages unless later grouped into a supported player-facing group flow.
