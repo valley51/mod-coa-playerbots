@@ -63,3 +63,11 @@ No production call to `ModelRuntime::Start` exists yet. This is intentional at t
 - Requests are bounded to 500–10,000ms lifetime and 240-byte dialogue responses; locale and interaction enums are validated.
 - Added standalone tests for privacy, enum validation, numeric clamping, stable context keys and deadline overflow.
 - This is a request-construction foundation only. A verified social event producer and a consumer that sends/display approved dialogue are not yet wired. Do not interpret CI success as end-to-end NPC/player dialogue.
+
+### Party-formation event producer
+
+- `WorldParties::TryForm` now emits one advisory request in each direction for every successfully formed companion-bot pair, after the real group and relationship events have been recorded.
+- The producer uses the existing `BrainState` persona sociability and relationship scores, plus map/zone/level and the `PartyFormed` event kind.
+- Submission only enqueues a bounded DTO through `ModelRuntime::Submit`; it performs no model/network work in the party-formation path.
+- This producer only runs when the existing temporary-party feature is enabled (`CoaBots.WorldBrain.TemporaryParties=1`) and the local-model runtime is separately enabled. Both remain independent opt-ins.
+- The completion still lands in the advisory inbox. No user-visible chat delivery or autonomous gameplay behavior is implemented by this producer.
