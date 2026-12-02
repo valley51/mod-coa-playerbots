@@ -91,6 +91,16 @@ namespace HumanLike
         return HumanChatIntent::Ignore;
     }
 
+    inline ModelLocale DetectHumanChatLocale(std::string_view message)
+    {
+        // Only a coarse local script hint is retained; message content itself is
+        // never queued or sent to the model.
+        for (unsigned char ch : message)
+            if (ch >= 0xE4 && ch <= 0xE9)
+                return ModelLocale::ZhCN;
+        return ModelLocale::EnUS;
+    }
+
     inline bool ShouldBotRespondToHumanChat(
         HumanChatIntent intent, std::uint8_t sociability)
     {
