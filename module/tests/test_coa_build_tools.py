@@ -13,6 +13,7 @@ from tools.apply_coa_core_bridge import (
     prepare,
 )
 from tools.mirror_coa_module import mirror
+from tools.check_coa_core_prereqs import REQUIRED_CORE_TOKENS, inspect_core
 
 
 class CoABuildToolsTests(unittest.TestCase):
@@ -92,6 +93,21 @@ class CoABuildToolsTests(unittest.TestCase):
             already, changes = prepare(core_root, apply=True)
             self.assertTrue(already)
             self.assertEqual(changes, [])
+
+    def test_core_prerequisite_audit_passes_and_reports_missing_tokens(self):
+        with tempfile.TemporaryDirectory() as temp:
+            core_root = Path(temp)
+            for relative, tokens in REQUIRED_CORE_TOKENS.items():
+                path = core_root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("\\n".join(tokens), encoding="utf-8")
+            self.assertEqual(inspect_core(core_root), [])
+
+            missing_path = core_root / "src/server/game/Guilds/Guild.h"
+            missing_path.write_text("class Guild {};\\n", encoding="utf-8")
+            missing = inspect_core(core_root)
+            self.assertEqual(len(missing), 1)
+            self.assertIn("friend class BotMgr", missing[0])
 
     def test_core_bridge_refuses_unrecognized_source(self):
         with tempfile.TemporaryDirectory() as temp:
