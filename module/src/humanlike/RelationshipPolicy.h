@@ -84,6 +84,10 @@ namespace HumanLike
                 // but do not treat an ordinary breakup as betrayal or conflict.
                 delta.affinity = 1;
                 break;
+            case MemoryEventType::PvPConflict:
+                delta.conflict = 5;
+                delta.negativeInteractions = delta.interactions;
+                break;
             default:
                 delta.interactions = 0;
                 break;
@@ -129,6 +133,20 @@ namespace HumanLike
         scores.trust = decayTowardZero(scores.trust);
         scores.conflict = decayTowardZero(scores.conflict);
         lastDecayAtMs += steps * RELATIONSHIP_DECAY_INTERVAL_MS;
+    }
+
+    inline int SocialInitiativeModifier(RelationshipScores const& scores)
+    {
+        std::int64_t const value = std::int64_t(scores.affinity) + scores.trust -
+            std::int64_t(scores.conflict) * 2;
+        return static_cast<int>(std::clamp<std::int64_t>(value / 10, -15, 15));
+    }
+
+    inline float PartyAffinityModifier(RelationshipScores const& scores)
+    {
+        std::int64_t const value = std::int64_t(scores.affinity) + scores.trust -
+            std::int64_t(scores.conflict) * 2;
+        return static_cast<float>(std::clamp<std::int64_t>(value / 8, -12, 12));
     }
 
     inline RelationshipTier Classify(RelationshipScores const& scores)
