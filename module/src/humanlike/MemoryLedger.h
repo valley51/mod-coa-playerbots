@@ -2,6 +2,7 @@
 #define COA_PLAYERBOTS_HUMANLIKE_MEMORY_LEDGER_H
 
 #include "humanlike/MemoryEventQueue.h"
+#include "humanlike/RelationshipStore.h"
 
 #include "Config.h"
 #include "DatabaseEnv.h"
@@ -79,6 +80,7 @@ namespace HumanLike
         static constexpr std::size_t RECENT_PER_BOT = 32;
         static constexpr std::size_t LOAD_RECENT_LIMIT = 163840;
         static constexpr std::size_t LOAD_SUMMARY_LIMIT = 262144;
+        static constexpr std::size_t LOAD_RELATIONSHIP_LIMIT = 65536;
         static constexpr std::size_t BATCH_SIZE = 128;
         static constexpr std::size_t MAX_PENDING_TRANSACTIONS = 4;
         static constexpr std::uint8_t MAX_RETRIES = 5;
@@ -120,6 +122,7 @@ namespace HumanLike
 
             LoadRecentEvents();
             LoadLongTermSummaries();
+            LoadRelationships();
             _initialized = true;
             LOG_INFO("module.coa-playerbots", "HumanLike memory ledger initialized: {} recent events, {} long-term summaries.",
                 _metrics.loadedRecent, _metrics.loadedSummaries);
@@ -149,6 +152,7 @@ namespace HumanLike
             if (result != MemoryPushResult::Inserted && result != MemoryPushResult::Coalesced)
                 return;
 
+            _relationships.Apply(event);
             {
                 std::lock_guard<std::mutex> lock(_memoryMutex);
                 auto& recent = _recent[botGuid];
@@ -186,6 +190,12 @@ namespace HumanLike
             PollPending();
             _flushAgeMs += diff;
             _maintenanceAgeMs += diff;
+            _relationshipDecayAgeMs += diff;
+            if (_relationshipDecayAgeMs >= 60000u)
+            {
+                _relationshipDecayAgeMs = 0;
+                _relationships.DecayBatch(NowUnixMs(), 128);
+            }
 
             if (_flushAgeMs >= 1000)
             {
@@ -248,6 +258,21 @@ namespace HumanLike
             std::lock_guard<std::mutex> lock(_memoryMutex);
             auto found = _summaries.find(MemorySummaryKey{botGuid, otherGuid, subjectId, type});
             return found == _summaries.end() ? MemorySummary{} : found->second;
+        }
+
+        std::vector<RelationshipRecord> TopRelationships(std::uint64_t botGuid, std::size_t limit = 16) const
+        {
+            return _relationships.Top(botGuid, limit, NowUnixMs());
+        }
+
+        bool Relationship(std::uint64_t botGuid, std::uint64_t otherGuid, RelationshipRecord& out) const
+        {
+            return _relationships.Get(botGuid, otherGuid, out, NowUnixMs());
+        }
+
+        RelationshipStoreMetrics RelationshipMetrics() const
+        {
+            return _relationships.Metrics();
         }
 
         MemoryLedgerMetrics Metrics() const
@@ -351,6 +376,37 @@ namespace HumanLike
             } while (result->NextRow());
         }
 
+        void LoadRelationships()
+        {
+            QueryResult result = CharacterDatabase.Query(Acore::StringFormat(
+                "SELECT bot_guid, other_guid, affinity_score, trust_score, conflict_score, interaction_count, "
+                "positive_interaction_count, negative_interaction_count, first_interaction_at_ms, "
+                "last_interaction_at_ms, last_decay_at_ms, last_event_type "
+                "FROM mod_coa_bot_relationship ORDER BY last_interaction_at_ms DESC LIMIT {}",
+                LOAD_RELATIONSHIP_LIMIT));
+            if (!result)
+                return;
+
+            do
+            {
+                Field* fields = result->Fetch();
+                RelationshipRecord record;
+                record.key.botGuid = fields[0].Get<std::uint64_t>();
+                record.key.otherGuid = fields[1].Get<std::uint64_t>();
+                record.scores.affinity = fields[2].Get<std::int32_t>();
+                record.scores.trust = fields[3].Get<std::int32_t>();
+                record.scores.conflict = fields[4].Get<std::int32_t>();
+                record.scores.interactions = fields[5].Get<std::uint64_t>();
+                record.scores.positiveInteractions = fields[6].Get<std::uint64_t>();
+                record.scores.negativeInteractions = fields[7].Get<std::uint64_t>();
+                record.firstInteractionAtMs = fields[8].Get<std::uint64_t>();
+                record.lastInteractionAtMs = fields[9].Get<std::uint64_t>();
+                record.lastDecayAtMs = fields[10].Get<std::uint64_t>();
+                record.lastEventType = static_cast<MemoryEventType>(fields[11].Get<std::uint8_t>());
+                _relationships.Restore(std::move(record));
+            } while (result->NextRow());
+        }
+
         void FlushOneBatch()
         {
             if (_pending.size() >= MAX_PENDING_TRANSACTIONS)
@@ -369,6 +425,36 @@ namespace HumanLike
                     "VALUES ({}, {}, {}, {}, {}, {}, {}, {})",
                     event.botGuid, event.otherGuid, event.occurredAtMs, event.subjectId,
                     event.value, event.occurrences, uint32(event.type), uint32(event.importance));
+
+                RelationshipDelta const relationDelta = DeltaFor(event.type, event.occurrences);
+                if (event.otherGuid && event.botGuid != event.otherGuid && relationDelta.interactions)
+                {
+                    transaction->Append(
+                        "INSERT INTO mod_coa_bot_relationship "
+                        "(bot_guid, other_guid, affinity_score, trust_score, conflict_score, interaction_count, "
+                        "positive_interaction_count, negative_interaction_count, first_interaction_at_ms, "
+                        "last_interaction_at_ms, last_decay_at_ms, last_event_type) "
+                        "VALUES ({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}) "
+                        "ON DUPLICATE KEY UPDATE "
+                        "affinity_score = LEAST(1000, GREATEST(0, affinity_score - FLOOR(GREATEST(0, VALUES(last_interaction_at_ms) - last_decay_at_ms) / {})) + VALUES(affinity_score)), "
+                        "trust_score = LEAST(1000, GREATEST(0, trust_score - FLOOR(GREATEST(0, VALUES(last_interaction_at_ms) - last_decay_at_ms) / {})) + VALUES(trust_score)), "
+                        "conflict_score = LEAST(1000, GREATEST(0, conflict_score - FLOOR(GREATEST(0, VALUES(last_interaction_at_ms) - last_decay_at_ms) / {})) + VALUES(conflict_score)), "
+                        "interaction_count = interaction_count + VALUES(interaction_count), "
+                        "positive_interaction_count = positive_interaction_count + VALUES(positive_interaction_count), "
+                        "negative_interaction_count = negative_interaction_count + VALUES(negative_interaction_count), "
+                        "first_interaction_at_ms = LEAST(first_interaction_at_ms, VALUES(first_interaction_at_ms)), "
+                        "last_event_type = IF(VALUES(last_interaction_at_ms) >= last_interaction_at_ms, VALUES(last_event_type), last_event_type), "
+                        "last_interaction_at_ms = GREATEST(last_interaction_at_ms, VALUES(last_interaction_at_ms)), "
+                        "last_decay_at_ms = last_decay_at_ms + FLOOR(GREATEST(0, VALUES(last_interaction_at_ms) - last_decay_at_ms) / {}) * {}",
+                        event.botGuid, event.otherGuid,
+                        std::max<std::int64_t>(0, std::int64_t(relationDelta.affinity) * relationDelta.interactions),
+                        std::max<std::int64_t>(0, std::int64_t(relationDelta.trust) * relationDelta.interactions),
+                        std::max<std::int64_t>(0, std::int64_t(relationDelta.conflict) * relationDelta.interactions),
+                        relationDelta.interactions, relationDelta.positiveInteractions, relationDelta.negativeInteractions,
+                        event.occurredAtMs, event.occurredAtMs, event.occurredAtMs, uint32(event.type),
+                        RELATIONSHIP_DECAY_INTERVAL_MS, RELATIONSHIP_DECAY_INTERVAL_MS, RELATIONSHIP_DECAY_INTERVAL_MS,
+                        RELATIONSHIP_DECAY_INTERVAL_MS, RELATIONSHIP_DECAY_INTERVAL_MS);
+                }
 
                 transaction->Append(
                     "INSERT INTO mod_coa_bot_memory_summary "
@@ -447,6 +533,16 @@ namespace HumanLike
                 now - std::uint64_t(_summaryRetentionDays) * 24ULL * 60ULL * 60ULL * 1000ULL;
             transaction->Append("DELETE FROM mod_coa_bot_memory_event WHERE occurred_at_ms < {}", eventCutoff);
             transaction->Append("DELETE FROM mod_coa_bot_memory_summary WHERE last_occurred_at_ms < {}", summaryCutoff);
+            transaction->Append(
+                "UPDATE mod_coa_bot_relationship SET "
+                "affinity_score = GREATEST(0, affinity_score - FLOOR(({} - last_decay_at_ms) / {})), "
+                "trust_score = GREATEST(0, trust_score - FLOOR(({} - last_decay_at_ms) / {})), "
+                "conflict_score = GREATEST(0, conflict_score - FLOOR(({} - last_decay_at_ms) / {})), "
+                "last_decay_at_ms = last_decay_at_ms + FLOOR(({} - last_decay_at_ms) / {}) * {} "
+                "WHERE last_decay_at_ms <= {} - {}",
+                now, RELATIONSHIP_DECAY_INTERVAL_MS, now, RELATIONSHIP_DECAY_INTERVAL_MS,
+                now, RELATIONSHIP_DECAY_INTERVAL_MS, now, RELATIONSHIP_DECAY_INTERVAL_MS,
+                RELATIONSHIP_DECAY_INTERVAL_MS, now, RELATIONSHIP_DECAY_INTERVAL_MS);
             CharacterDatabase.CommitTransaction(std::move(transaction));
         }
 
@@ -456,8 +552,10 @@ namespace HumanLike
         std::uint32_t _summaryRetentionDays = 365;
         std::uint32_t _flushAgeMs = 0;
         std::uint32_t _maintenanceAgeMs = 0;
+        std::uint32_t _relationshipDecayAgeMs = 0;
         mutable std::mutex _memoryMutex;
         MemoryEventQueue _queue;
+        RelationshipStore _relationships;
         std::unordered_map<std::uint64_t, std::deque<MemoryEvent>> _recent;
         std::unordered_map<MemorySummaryKey, MemorySummary, MemorySummaryKeyHash> _summaries;
         std::vector<PendingCommit> _pending;
