@@ -75,6 +75,16 @@ CoaBots.AutoLogin.BatchIntervalMs = 500
 CoaBots.Profile.IntentMinMs = 900000
 CoaBots.Profile.IntentMaxMs = 2100000
 
+# HumanLike local model advisory runtime. Disabled by default. When enabled,
+# Ollama must be listening on 127.0.0.1:11434 and the configured model must exist.
+# Model output is stored as short-lived text advice only; it never executes combat,
+# movement, target, loot, spell or economy actions.
+CoaBots.HumanLike.Model.Enable = 0
+
+# Fixed worker count (clamped to 1..4) and per-request timeout (clamped to 250..30000ms).
+CoaBots.HumanLike.Model.Workers = 1
+CoaBots.HumanLike.Model.TimeoutMs = 5000
+
 # When enabled, the moment anyone (real player or bot) joins a normal (non-arena, non-rated)
 # Battleground queue, both factions' queues for that bracket are automatically topped off with
 # bots so the match is always full and pops immediately.
