@@ -29,6 +29,15 @@ int main()
 
     ModelRequest request;
     assert(BuildSocialDialogueRequest(context, request, 4000));
+    ModelRequest timeoutAligned;
+    assert(BuildSocialDialogueRequest(context, timeoutAligned, 9000));
+    assert(timeoutAligned.deadlineAtMs == context.nowMs + 9000);
+    ModelRequest maxLifetime;
+    assert(BuildSocialDialogueRequest(context, maxLifetime, 30000));
+    assert(maxLifetime.deadlineAtMs == context.nowMs + 10000);
+    ModelRequest minLifetime;
+    assert(BuildSocialDialogueRequest(context, minLifetime, 100));
+    assert(minLifetime.deadlineAtMs == context.nowMs + 500);
     assert(request.botGuid == context.botGuid);
     assert(request.contextKey != 0);
     assert(request.task == ModelTask::DialogueCandidate);
