@@ -185,3 +185,26 @@ separate acceptance gates.
 - The summary includes worker count/active workers/running state, request queue depth and cumulative queued/coalesced/cache-hit counts, completed/success/failure/invalid/cancelled counts, mailbox depth/drops, delivered/invalidated completions and handler exceptions.
 - Diagnostics are disabled automatically when the model runtime is disabled and do not print prompt content, player identifiers, generated text, endpoint credentials or account data.
 - This gives the macOS server log a way to distinguish runtime startup from actual provider success/failure during a local Ollama smoke/integration session.
+
+## P0-A6-M4 — player reply deadline alignment
+
+A runtime-path review found that the player-facing pending response was being
+expired after a fixed 4 seconds even though the model request could legitimately
+run for up to 10 seconds (and the provider timeout is configurable). That could
+discard a valid Ollama response before the world-thread consumer had a chance to
+read it.
+
+Corrected behavior:
+
+- Social dialogue request lifetime now follows the configured model timeout,
+  clamped to the request builder's supported 500–10,000 ms range.
+- The pending player reply remains alive until the exact request deadline plus
+  a 1-second world-thread delivery grace period (with saturating arithmetic).
+- Initial player-chat events receive a 15-second bounded intake lifetime so a
+  short queue backlog does not prematurely discard the event.
+- Added request-builder tests for minimum, configured and maximum request
+  lifetimes.
+
+This fixes a real lifecycle mismatch found during the code review. It does not
+yet prove real Ollama inference or live PARTY chat; those still require the
+local smoke test and controlled server session.
