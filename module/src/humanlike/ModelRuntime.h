@@ -19,6 +19,9 @@ namespace HumanLike
         ModelQueueMetrics queue;
         ModelMailboxMetrics mailbox;
         ModelWorkerPoolMetrics workers;
+        std::uint64_t delivered = 0;
+        std::uint64_t invalidated = 0;
+        std::uint64_t handlerExceptions = 0;
         bool initialized = false;
         bool enabled = false;
     };
@@ -28,6 +31,8 @@ namespace HumanLike
     class ModelRuntime
     {
     public:
+        static constexpr std::size_t MAX_COMPLETIONS_PER_UPDATE = 32;
+
         using CompletionHandler = std::function<void(ModelCompletion const&)>;
 
         ModelRuntime() = default;
@@ -85,6 +90,7 @@ namespace HumanLike
         {
             if (!_enabled.load(std::memory_order_acquire) || !maxCompletions)
                 return 0;
+            maxCompletions = std::min(maxCompletions, MAX_COMPLETIONS_PER_UPDATE);
 
             std::vector<ModelCompletion> completions;
             completions.reserve(maxCompletions);
@@ -105,7 +111,10 @@ namespace HumanLike
             for (ModelCompletion& completion : completions)
             {
                 if (completion.cancellation.IsCancelled())
+                {
+                    _invalidated.fetch_add(1, std::memory_order_relaxed);
                     continue;
+                }
 
                 if (completion.status == ModelProviderStatus::Success)
                 {
@@ -121,15 +130,26 @@ namespace HumanLike
                     validationRequest.cancellation = completion.cancellation;
 
                     if (!ValidateModelResult(validationRequest, completion.result, nowMs))
+                    {
+                        _invalidated.fetch_add(1, std::memory_order_relaxed);
                         continue;
+                    }
                 }
 
                 // The handler must resolve botGuid again, compare contextKey to
                 // the bot's current context, and re-check cancellation immediately
                 // before consuming any text. Never capture a Player* in the handler.
-                handler(completion);
-                ++delivered;
+                try
+                {
+                    handler(completion);
+                    ++delivered;
+                }
+                catch (...)
+                {
+                    _handlerExceptions.fetch_add(1, std::memory_order_relaxed);
+                }
             }
+            _delivered.fetch_add(delivered, std::memory_order_relaxed);
             return delivered;
         }
 
@@ -172,6 +192,9 @@ namespace HumanLike
             }
             result.queue = _requests.Metrics();
             result.mailbox = _results.Metrics();
+            result.delivered = _delivered.load(std::memory_order_relaxed);
+            result.invalidated = _invalidated.load(std::memory_order_relaxed);
+            result.handlerExceptions = _handlerExceptions.load(std::memory_order_relaxed);
             return result;
         }
 
@@ -185,6 +208,9 @@ namespace HumanLike
         std::unique_ptr<ModelWorkerPool> _pool;
         CompletionHandler _handler;
         std::atomic_bool _enabled{false};
+        std::atomic_uint64_t _delivered{0};
+        std::atomic_uint64_t _invalidated{0};
+        std::atomic_uint64_t _handlerExceptions{0};
         bool _initialized = false;
         bool _shutdown = false;
     };
