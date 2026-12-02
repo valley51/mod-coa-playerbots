@@ -110,6 +110,7 @@ namespace HumanLike
                     ++it;
                     continue;
                 }
+                it->cancellation.Cancel();
                 it = _items.erase(it);
                 ++removed;
             }
@@ -121,6 +122,8 @@ namespace HumanLike
         void Clear()
         {
             std::lock_guard<std::mutex> lock(_mutex);
+            for (ModelCompletion& item : _items)
+                item.cancellation.Cancel();
             _metrics.cancelled += _items.size();
             _items.clear();
             _metrics.depth = 0;
