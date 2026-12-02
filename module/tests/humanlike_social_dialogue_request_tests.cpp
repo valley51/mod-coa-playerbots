@@ -36,6 +36,7 @@ int main()
     assert(request.deadlineAtMs == 14000);
     assert(request.maxResponseBytes == 240);
     assert(request.contextJson.find("\"interaction\":2") != std::string::npos);
+    assert(request.contextJson.find("\"interaction_label\":\"player_helped_bot\"") != std::string::npos);
     assert(request.contextJson.find("\"level\":80") != std::string::npos);
     assert(request.contextJson.find("\"social_initiative\":100") != std::string::npos);
     assert(request.contextJson.find("\"affinity\":1000") != std::string::npos);
