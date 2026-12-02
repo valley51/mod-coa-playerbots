@@ -126,7 +126,7 @@ namespace HumanLike
             std::lock_guard<std::mutex> lock(_mutex);
             if (!request.botGuid || !request.deadlineAtMs || request.deadlineAtMs <= nowMs ||
                 request.contextJson.size() > MAX_CONTEXT_BYTES ||
-                request.maxResponseBytes == 0 || request.maxResponseBytes > MAX_RESPONSE_CHARS ||
+                request.maxResponseBytes == 0 || request.maxResponseBytes > MAX_RESPONSE_BYTES ||
                 request.deadlineAtMs - nowMs > MAX_REQUEST_LIFETIME_MS ||
                 !IsValidTask(request.task) || !IsValidLocale(request.locale) ||
                 !IsValidPriority(request.priority))
