@@ -68,7 +68,7 @@ namespace HumanLike
             return {ModelValidationError::EmptyText};
 
         std::size_t const taskLimit = MaxTextBytes(request.task);
-        std::size_t const requestedLimit = std::min<std::size_t>(request.maxResponseChars, taskLimit);
+        std::size_t const requestedLimit = std::min<std::size_t>(request.maxResponseBytes, taskLimit);
         if (!requestedLimit || result.text.size() > requestedLimit)
             return {ModelValidationError::TextTooLong};
 
