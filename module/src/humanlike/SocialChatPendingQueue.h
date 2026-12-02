@@ -1,7 +1,6 @@
 #ifndef COA_PLAYERBOTS_HUMANLIKE_SOCIAL_CHAT_PENDING_QUEUE_H
 #define COA_PLAYERBOTS_HUMANLIKE_SOCIAL_CHAT_PENDING_QUEUE_H
 
-#include "ObjectGuid.h"
 #include "humanlike/SocialDialogueRequest.h"
 
 #include <cstddef>
@@ -13,8 +12,8 @@ namespace HumanLike
 {
     struct PendingHumanChatResponse
     {
-        ObjectGuid botGuid;
-        ObjectGuid playerGuid;
+        std::uint64_t botGuid = 0;
+        std::uint64_t playerGuid = 0;
         SocialInteractionKind interaction = SocialInteractionKind::Question;
         std::uint64_t expiresAtMs = 0;
         bool requestSubmitted = false;
@@ -27,8 +26,8 @@ namespace HumanLike
 
         bool Push(PendingHumanChatResponse const& item)
         {
-            if (item.playerGuid.IsEmpty() ||
-                (item.requestSubmitted && item.botGuid.IsEmpty()) ||
+            if (!item.playerGuid ||
+                (item.requestSubmitted && !item.botGuid) ||
                 (!item.botGuid.IsEmpty() && item.botGuid == item.playerGuid) ||
                 !item.expiresAtMs)
                 return false;
@@ -57,9 +56,9 @@ namespace HumanLike
             return Push(item);
         }
 
-        void Forget(ObjectGuid guid)
+        void Forget(std::uint64_t guid)
         {
-            if (guid.IsEmpty())
+            if (!guid)
                 return;
             std::lock_guard<std::mutex> lock(_mutex);
             for (auto it = _items.begin(); it != _items.end();)
