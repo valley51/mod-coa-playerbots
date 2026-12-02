@@ -54,3 +54,12 @@ No production call to `ModelRuntime::Start` exists yet. This is intentional at t
 - Logout, death, map transfer and world shutdown clear pending advisory items. No Player/Map/Session pointers are captured by model callbacks.
 - No gameplay subsystem currently submits model requests or consumes inbox items. This integration validates lifecycle and safe result storage only; it intentionally does not enable inference-driven dialogue/combat/movement behavior.
 - The local model flag remains off by default. No production model call occurs unless an operator explicitly enables it.
+
+## P0-A6-H1/H2 — privacy-safe social request foundation
+
+- Added `SocialDialogueRequest.h` with a fixed-schema, integer-only context builder for greeting, question, help, party, trade and shared-encounter interaction categories.
+- Request context may include map/zone, bot level, sociability, social initiative and bounded relationship scores.
+- Raw chat text, player/bot names, GUIDs, account/session data, coordinates and arbitrary strings are never serialized into the model prompt. The counterparty GUID is used only as an opaque local deduplication salt for `contextKey`.
+- Requests are bounded to 500–10,000ms lifetime and 240-byte dialogue responses; locale and interaction enums are validated.
+- Added standalone tests for privacy, enum validation, numeric clamping, stable context keys and deadline overflow.
+- This is a request-construction foundation only. A verified social event producer and a consumer that sends/display approved dialogue are not yet wired. Do not interpret CI success as end-to-end NPC/player dialogue.
