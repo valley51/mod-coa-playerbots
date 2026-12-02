@@ -91,6 +91,7 @@ int main()
     transport.response = R"({"response":"<script>alert(1)</script>"})";
     assert(provider.Generate(request, result) == ModelProviderStatus::InvalidRequest);
 
+    request.maxResponseBytes = 64;
     transport.response = R"({"response":"This is a very long response that should not be accepted because the request only allows a short response."})";
     assert(provider.Generate(request, result) == ModelProviderStatus::InvalidRequest);
 
