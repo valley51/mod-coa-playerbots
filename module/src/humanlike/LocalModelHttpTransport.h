@@ -148,38 +148,55 @@ namespace HumanLike
                     WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusSize, WINHTTP_NO_HEADER_INDEX) &&
                     statusCode >= 200 && statusCode < 300)
                 {
-                    char buffer[2048];
-                    DWORD available = 0;
-                    result = LocalHttpStatus::Success;
-                    do
+                    DWORD contentLength = 0;
+                    DWORD contentLengthSize = sizeof(contentLength);
+                    if (!WinHttpQueryHeaders(request,
+                        WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
+                        WINHTTP_HEADER_NAME_BY_INDEX, &contentLength, &contentLengthSize,
+                        WINHTTP_NO_HEADER_INDEX) ||
+                        !contentLength || contentLength > MAX_RESPONSE_BYTES)
                     {
-                        if (cancellation.IsCancelled())
+                        result = LocalHttpStatus::InternalError;
+                    }
+                    else
+                    {
+                        char buffer[2048];
+                        DWORD available = 0;
+                        result = LocalHttpStatus::Success;
+                        do
                         {
-                            result = LocalHttpStatus::Cancelled;
-                            break;
-                        }
-                        available = 0;
-                        if (!WinHttpQueryDataAvailable(request, &available))
-                        {
+                            if (cancellation.IsCancelled())
+                            {
+                                result = LocalHttpStatus::Cancelled;
+                                break;
+                            }
+                            available = 0;
+                            if (!WinHttpQueryDataAvailable(request, &available))
+                            {
+                                result = LocalHttpStatus::InternalError;
+                                break;
+                            }
+                            if (!available)
+                                break;
+                            if (responseBody.size() + available > contentLength)
+                            {
+                                result = LocalHttpStatus::InternalError;
+                                break;
+                            }
+                            DWORD read = 0;
+                            DWORD const wanted = std::min<DWORD>(available, sizeof(buffer));
+                            if (!WinHttpReadData(request, buffer, wanted, &read) || !read)
+                            {
+                                result = LocalHttpStatus::InternalError;
+                                break;
+                            }
+                            responseBody.append(buffer, read);
+                        } while (available);
+
+                        if (result == LocalHttpStatus::Success &&
+                            responseBody.size() != contentLength)
                             result = LocalHttpStatus::InternalError;
-                            break;
-                        }
-                        if (!available)
-                            break;
-                        if (responseBody.size() + available > MAX_RESPONSE_BYTES)
-                        {
-                            result = LocalHttpStatus::InternalError;
-                            break;
-                        }
-                        DWORD read = 0;
-                        DWORD const wanted = std::min<DWORD>(available, sizeof(buffer));
-                        if (!WinHttpReadData(request, buffer, wanted, &read) || !read)
-                        {
-                            result = LocalHttpStatus::InternalError;
-                            break;
-                        }
-                        responseBody.append(buffer, read);
-                    } while (available);
+                    }
                 }
                 else
                     result = LocalHttpStatus::Unavailable;
