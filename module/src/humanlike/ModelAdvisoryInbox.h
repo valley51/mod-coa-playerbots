@@ -38,7 +38,7 @@ namespace HumanLike
         {
             if (completion.status != ModelProviderStatus::Success ||
                 completion.cancellation.IsCancelled() ||
-                !completion.botGuid || !completion.contextKey ||
+                !completion.botGuid ||
                 completion.result.requestId != completion.requestId ||
                 completion.result.text.empty() ||
                 completion.result.expiresAtMs <= nowMs ||
