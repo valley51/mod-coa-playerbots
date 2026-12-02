@@ -9,7 +9,7 @@ Implemented additively on `feature/humanlike-ai-p0-a`. This milestone adds a bou
 A relationship is a directed edge `bot_guid -> other_guid`. A reciprocal edge is created only when a real event is observed from the other bot's perspective; the system never assumes friendship is reciprocal.
 
 Stored fields:
-- affinity, trust and conflict scores, each bounded to 0..1000;
+- affinity, trust and conflict scores, each bounded to 0..100;
 - total, positive and negative interaction counts;
 - first and last interaction timestamps;
 - last decay timestamp;
@@ -38,7 +38,7 @@ Only confirmed interaction events affect relationship scores. Proximity, shared 
 | PartyDisbanded | +1 | 0 | 0 | normal completion/expiry is not treated as betrayal |
 | PvPConflict | 0 | 0 | +5 | recorded for both bot perspectives when a bot is killer or victim |
 
-Counts are coalesced safely; event payload values and occurrence counts remain separate. Scores saturate at 1000.
+Counts are coalesced safely; event payload values and occurrence counts remain separate. Scores saturate at 100.
 
 ## Cache and scale limits
 
@@ -57,7 +57,9 @@ Affinity, trust and conflict each move one point toward zero per seven days with
 - is applied incrementally to the in-memory cache in batches of at most 128 records per minute;
 - is also persisted by the hourly CharacterDatabase maintenance transaction;
 - advances `last_decay_at_ms` by whole seven-day intervals, preserving partial elapsed time;
-- never converts an ordinary party disband into conflict.
+- never converts an ordinary party disband into conflict;
+- fully decayed relationships are omitted from top-N social recommendations;
+- zero-score rows with no interaction for two years are pruned during hourly maintenance.
 
 ## Runtime integration and safety
 
