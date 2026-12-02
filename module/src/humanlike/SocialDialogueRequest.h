@@ -2,11 +2,11 @@
 #define COA_PLAYERBOTS_HUMANLIKE_SOCIAL_DIALOGUE_REQUEST_H
 
 #include "humanlike/ModelProvider.h"
-#include "humanlike/PersonaProfile.h"
 
 #include <algorithm>
 #include <cstdint>
 #include <string>
+#include <utility>
 
 namespace HumanLike
 {
@@ -87,6 +87,8 @@ namespace HumanLike
             return false;
 
         requestLifetimeMs = std::clamp<std::uint32_t>(requestLifetimeMs, 500, 10000);
+        if (context.nowMs > UINT64_MAX - requestLifetimeMs)
+            return false;
 
         // Fixed schema and integer-only values: safe to concatenate without accepting
         // untrusted strings. Relationship scores are clamped to the store's 0..1000 range.
