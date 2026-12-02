@@ -77,3 +77,13 @@ No production call to `ModelRuntime::Start` exists yet. This is intentional at t
 - GitHub Actions run #209 passed on commit `0766a7dc571413501007abae4393ea8902a04032` on both Ubuntu/GCC and Windows/MSVC.
 - This run includes the social dialogue request privacy/bounds tests and the provider locale prompt mapping test.
 - The workflow compiles the standalone test targets. It does not compile `WorldParties.cpp` or `BotWorldScript.cpp` against the target CoA core; full module compilation remains an explicit gate.
+
+## P0-A6-I1/I2/I6 — social advisory consumption gate
+
+- Added `SocialDialogueConsumer.h`, a world-thread-only consumer gate with a 30-second per-directed-pair cooldown and a 4,096-pair bounded tracking table.
+- The consumer rebuilds the privacy-minimized request key from the current bot/counterparty context before taking an Inbox result. Changed map/zone/level/persona/relationship context does not match the old result key.
+- Expired old-context candidates are pruned by the Inbox; logout, death, map transfer and world shutdown clear the bot's cooldown state.
+- `WorldParties::Update` re-resolves the current leader/member Player and Group objects on the world thread, skips missing/dead/combat/different-map members, and attempts to consume one result in each direction.
+- Successfully consumed candidates are currently recorded as a bot brain event, DEBUG log entry and `DialogueInteraction` memory event. They are not yet sent as PARTY chat. The repository snapshot does not expose the exact target-core chat dispatch API/signature, and bot-only temporary parties have no human recipient; do not infer that a visible chat line was delivered.
+- Added cross-platform standalone tests for cooldown, stale-context rejection, expiry pruning, independent counterparties and bot cleanup.
+- Latest known full cross-platform test before the final include-only cleanup is run #222; the newest branch commit is `fecbbf60b6485ad4f122ee993acfdb601501f323`, which requires its own CI confirmation.
