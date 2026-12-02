@@ -208,10 +208,12 @@ namespace HumanLike
         {
             std::lock_guard<std::mutex> lock(_mutex);
             std::size_t processed = 0;
-            while (processed < limit && !_decayOrder.empty())
+            std::size_t inspected = 0;
+            while (inspected < limit && !_decayOrder.empty())
             {
                 RelationshipOrderEntry const entry = _decayOrder.front();
                 _decayOrder.pop_front();
+                ++inspected;
                 auto found = _records.find(entry.key);
                 if (found == _records.end() || found->second.cacheGeneration != entry.generation)
                     continue;
@@ -250,6 +252,18 @@ namespace HumanLike
                 }
             }
 
+            if (_insertionOrder.size() > _globalCapacity * 2)
+            {
+                std::deque<RelationshipOrderEntry> compacted;
+                for (RelationshipOrderEntry const& entry : _insertionOrder)
+                {
+                    auto found = _records.find(entry.key);
+                    if (found != _records.end() && found->second.cacheGeneration == entry.generation)
+                        compacted.push_back(entry);
+                }
+                _insertionOrder.swap(compacted);
+            }
+
             while (_records.size() >= _globalCapacity && !_insertionOrder.empty())
             {
                 RelationshipOrderEntry const oldest = _insertionOrder.front();
@@ -270,17 +284,6 @@ namespace HumanLike
                 }
             }
 
-            if (_insertionOrder.size() > _globalCapacity * 2)
-            {
-                std::deque<RelationshipOrderEntry> compacted;
-                for (RelationshipOrderEntry const& entry : _insertionOrder)
-                {
-                    auto found = _records.find(entry.key);
-                    if (found != _records.end() && found->second.cacheGeneration == entry.generation)
-                        compacted.push_back(entry);
-                }
-                _insertionOrder.swap(compacted);
-            }
         }
 
         const std::size_t _globalCapacity;
