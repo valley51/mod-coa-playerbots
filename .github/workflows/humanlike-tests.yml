@@ -137,6 +137,7 @@ jobs:
           python3 -B module/tests/test_training_reports.py
           python3 -B module/tests/test_ci_compare.py
           python3 -B module/tests/test_coa_build_tools.py
+          python3 -B module/tests/test_ollama_smoke.py
 
   windows-msvc-tests:
     runs-on: windows-latest
