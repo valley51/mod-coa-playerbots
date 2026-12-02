@@ -92,6 +92,13 @@ def main():
                        cwd=directory, check=True)
         subprocess.run([str(model_runtime)], check=True)
 
+        local_model = Path(directory) / "humanlike_local_model_provider_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_local_model_provider_tests.cpp"),
+                        "/Fe:" + str(local_model)], cwd=directory, check=True)
+        subprocess.run([str(local_model)], check=True)
+
         resolver = Path(directory) / "spell_resolver_tests.exe"
         subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
                         "/I" + str(module / "tests/resolver_stub"),
