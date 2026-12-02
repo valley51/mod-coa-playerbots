@@ -374,10 +374,6 @@ public:
         pending.expiresAtMs = context.nowMs + 4000;
         HumanLike::GlobalSocialChatPendingQueue().Push(pending);
 
-        HumanLike::GlobalMemoryLedger().Record(
-            botGuid, HumanLike::MemoryEventType::DialogueInteraction,
-            static_cast<std::uint32_t>(intent), playerGuid, 1,
-            HumanLike::MemoryImportance::Normal);
     }
 
     void OnPlayerLogout(Player* player) override
