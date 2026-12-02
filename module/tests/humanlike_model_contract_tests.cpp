@@ -59,7 +59,7 @@ namespace
         result.requestId = request.requestId;
         result.task = request.task;
         result.locale = request.locale;
-        result.generatedAtMs = 100;
+        result.generatedAtMs = request.createdAtMs;
         result.expiresAtMs = 9000;
         result.confidence = 80;
         result.text = "I remember you helped me in the dungeon.";
