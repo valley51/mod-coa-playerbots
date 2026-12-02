@@ -85,6 +85,11 @@ CoaBots.HumanLike.Model.Enable = 0
 CoaBots.HumanLike.Model.Workers = 1
 CoaBots.HumanLike.Model.TimeoutMs = 5000
 
+# Human-player group chat replies are a separate opt-in from local model runtime.
+# Only simple locally classified intents are sent as numeric context; raw chat is never
+# included in prompts. Replies are limited to one eligible bot per message and cooldowns.
+CoaBots.HumanLike.SocialChat.Enable = 0
+
 # When enabled, the moment anyone (real player or bot) joins a normal (non-arena, non-rated)
 # Battleground queue, both factions' queues for that bracket are automatically topped off with
 # bots so the match is always full and pops immediately.
