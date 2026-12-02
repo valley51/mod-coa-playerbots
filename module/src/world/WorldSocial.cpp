@@ -179,10 +179,19 @@ namespace
                 if (!SocialRules::ShouldAssist(in, rules))
                     continue;
 
+                // Relationship scores only adjust willingness after every existing safety/loot/faction
+                // gate has passed; they never make an otherwise unsafe assist eligible.
+                int relationshipBonus = 0;
+                HumanLike::RelationshipRecord relationship;
+                if (HumanLike::GlobalMemoryLedger().Relationship(
+                    bot->GetGUID().GetCounter(), other->GetGUID().GetCounter(), relationship))
+                    relationshipBonus = HumanLike::SocialInitiativeModifier(relationship.scores);
+
                 // Decided either way now; sociability says whether this bot is the helping kind
                 // right now. Someone left to it is not reconsidered for a minute.
                 state.failures.Remember(FailKind::Target, key, now, DECIDED_MEMORY_MS, uint8(FailureReason::None));
-                if (WorldBrainInternal::Roll(state, 0x50c3) % 100 >= 30u + uint32(state.persona.sociability) / 2)
+                int const helpChance = std::clamp(30 + int(state.persona.sociability) / 2 + relationshipBonus, 15, 85);
+                if (int(WorldBrainInternal::Roll(state, 0x50c3) % 100) >= helpChance)
                     break;
                 if (!bot->IsWithinLOSInMap(creature))
                     break;
