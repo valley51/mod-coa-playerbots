@@ -75,6 +75,17 @@ namespace HumanLike
             return TierName(value);
         }
 
+        inline char const* ConversationStageLabel(std::uint16_t count)
+        {
+            if (!count)
+                return "first_meeting";
+            if (count <= 2)
+                return "new_acquaintance";
+            if (count <= 10)
+                return "familiar";
+            return "regular_companion";
+        }
+
         inline char const* SocialToneLabel(SocialDialogueContext const& context)
         {
             if (context.relationshipTier == RelationshipTier::Rival)
@@ -151,6 +162,8 @@ namespace HumanLike
             std::string(Detail::RelationshipTierLabel(context.relationshipTier)) + "\"";
         json += ",\"social_tone\":\"" +
             std::string(Detail::SocialToneLabel(context)) + "\"";
+        json += ",\"conversation_stage\":\"" +
+            std::string(Detail::ConversationStageLabel(context.conversationCount)) + "\"";
         json += ",\"conversation_count\":" +
             std::to_string(std::min<unsigned>(1000, context.conversationCount));
         json += "}";
