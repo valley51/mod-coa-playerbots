@@ -75,7 +75,7 @@ namespace HumanLike
         ModelTask task = ModelTask::DialogueCandidate;
         ModelLocale locale = ModelLocale::EnUS;
         ModelPriority priority = ModelPriority::Background;
-        std::uint16_t maxResponseChars = 240;
+        std::uint16_t maxResponseBytes = 240;
         std::string contextJson;
         ModelCancellation cancellation;
     };
