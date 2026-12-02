@@ -290,7 +290,7 @@ Implemented as a provider-neutral, standard-library-only contract; no model vend
 - `humanlike_model_contract_tests.cpp`: fake-provider tests for success, timeout, provider outage, malformed outputs, queue full, duplicate requests, expiry, cache isolation/TTL, cancellation and circuit-breaker behavior.
 - CI and MSVC test runner include the model contract suite.
 
-No provider is enabled; existing curated dialogue remains the only runtime path. See `docs/humanlike-ai/P0-A6-MODEL-PROVIDER-CONTRACT.md`. Full CoA build, live provider worker integration, local/cloud SDK tests and end-to-end dialogue delivery are not part of this contract-only milestone.
+GitHub Actions run `46790123359` passed at commit `d27c3471fa0fad99421d6d72650867caa7cb50cb`, including the model contract test, all existing HumanLike suites, world logic and Python report tests. No provider is enabled; existing curated dialogue remains the only runtime path. See `docs/humanlike-ai/P0-A6-MODEL-PROVIDER-CONTRACT.md`. Full CoA build, live provider worker integration, local/cloud SDK tests and end-to-end dialogue delivery are not part of this contract-only milestone.
 
 ## P0-A6 — Async ModelProvider boundary (contract only)
 
