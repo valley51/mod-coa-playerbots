@@ -71,3 +71,9 @@ No production call to `ModelRuntime::Start` exists yet. This is intentional at t
 - Submission only enqueues a bounded DTO through `ModelRuntime::Submit`; it performs no model/network work in the party-formation path.
 - This producer only runs when the existing temporary-party feature is enabled (`CoaBots.WorldBrain.TemporaryParties=1`) and the local-model runtime is separately enabled. Both remain independent opt-ins.
 - The completion still lands in the advisory inbox. No user-visible chat delivery or autonomous gameplay behavior is implemented by this producer.
+
+### Latest standalone verification
+
+- GitHub Actions run #209 passed on commit `0766a7dc571413501007abae4393ea8902a04032` on both Ubuntu/GCC and Windows/MSVC.
+- This run includes the social dialogue request privacy/bounds tests and the provider locale prompt mapping test.
+- The workflow compiles the standalone test targets. It does not compile `WorldParties.cpp` or `BotWorldScript.cpp` against the target CoA core; full module compilation remains an explicit gate.
