@@ -86,3 +86,31 @@ On the Windows CoA development checkout:
 
 No inference is made here about live server behavior, Ollama connectivity,
 or 1,000+ Bot capacity. Those are later staged gates after a clean full build.
+
+## P0-A6-M2 — configurable local Ollama provider hardening
+
+The local provider is now configurable without a source edit:
+
+- `CoaBots.HumanLike.Model.Endpoint` (default `http://127.0.0.1:11434/api/generate`)
+- `CoaBots.HumanLike.Model.Name` (default `llama3.2:3b`)
+- `CoaBots.HumanLike.Model.Workers` (1–4)
+- `CoaBots.HumanLike.Model.TimeoutMs` (250–30,000 ms)
+- `CoaBots.HumanLike.Model.MaxRequestBytes` (1,024–32,768)
+- `CoaBots.HumanLike.Model.MaxResponseBytes` (256–16,384)
+
+The provider and transport remain loopback-only. Do not set an external host;
+the transport resolves only IPv4 loopback and does not follow redirects.
+The model prompt now uses the serialized `conversation_stage` field rather
+than the raw conversation count.
+
+Transport hardening in this pass:
+
+- Suppress SIGPIPE on failed local socket writes (Linux `MSG_NOSIGNAL`,
+  platforms exposing `SO_NOSIGPIPE` use the socket option).
+- Parse HTTP status codes numerically and accept only 2xx.
+- Parse response header names case-insensitively.
+- Reject duplicate/missing Content-Length, transfer encoding, oversized,
+  truncated and non-2xx responses.
+
+CI adds a lowercase-header integration case and redirect rejection. These
+remain mock-server tests, not a claim of real Ollama model inference.
