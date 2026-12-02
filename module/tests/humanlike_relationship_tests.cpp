@@ -55,6 +55,16 @@ int main()
     assert(store.Get(100, 200, record, disband.occurredAtMs));
     assert(record.scores.conflict == 0); // ordinary party ending is not treated as betrayal
 
+    MemoryEvent pvp = helped;
+    pvp.type = MemoryEventType::PvPConflict;
+    pvp.otherGuid = 202;
+    pvp.occurredAtMs += 1000;
+    assert(store.Apply(pvp));
+    assert(store.Get(100, 202, record, pvp.occurredAtMs));
+    assert(record.scores.conflict == 5);
+    assert(record.scores.negativeInteractions == 1);
+    assert(record.Tier(pvp.occurredAtMs) == RelationshipTier::Acquaintance);
+
     MemoryEvent proximity = helped;
     proximity.otherGuid = 201;
     proximity.type = MemoryEventType::DungeonEntered;
