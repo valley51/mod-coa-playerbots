@@ -10,6 +10,8 @@ int main()
 
     assert(ClassifyHumanChat("Hello team!") == HumanChatIntent::Greeting);
     assert(ClassifyHumanChat("你好，大家好") == HumanChatIntent::Greeting);
+    assert(DetectHumanChatLocale("你好") == ModelLocale::ZhCN);
+    assert(DetectHumanChatLocale("Hello there") == ModelLocale::EnUS);
     assert(ClassifyHumanChat("Thanks for the heal") == HumanChatIntent::Thanks);
     assert(ClassifyHumanChat("谢谢你") == HumanChatIntent::Thanks);
     assert(ClassifyHumanChat("Where is the dungeon entrance?") == HumanChatIntent::Question);
