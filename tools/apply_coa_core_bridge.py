@@ -83,11 +83,13 @@ def prepare(core_root: Path, apply: bool = False) -> tuple[bool, list[str]]:
         cpp = cpp.replace(INCLUDE_ANCHOR, INCLUDE_ANCHOR + "\n" + INCLUDE_LINE, 1)
         changes.append(f"add {INCLUDE_LINE}")
 
-    if "AscensionClassServiceBridge::SwitchSpecialization" not in cpp:
+    has_switch_bridge = "bool AscensionClassServiceBridge::SwitchSpecialization(" in cpp
+    has_talent_bridge = "bool AscensionClassServiceBridge::SetTalentRank(" in cpp
+    if has_switch_bridge != has_talent_bridge:
+        raise RuntimeError("partial bridge implementation found; inspect AscensionCompat.cpp manually")
+    if not has_switch_bridge:
         cpp = cpp.replace(FUNCTION_MARKER, BRIDGE_DEFINITIONS + FUNCTION_MARKER, 1)
         changes.append("add external bridge forwarders in AscensionCompat.cpp")
-    elif "AscensionClassServiceBridge::SetTalentRank" not in cpp:
-        raise RuntimeError("partial bridge implementation found; inspect AscensionCompat.cpp manually")
 
     if apply and changes:
         header_path.parent.mkdir(parents=True, exist_ok=True)
