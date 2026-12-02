@@ -111,8 +111,8 @@ namespace HumanLike
         std::string json = "{";
         json += "\"schema\":1";
         json += ",\"interaction\":" + std::to_string(static_cast<unsigned>(context.interaction));
-        json += ",\\"interaction_label\\":\\"" +
-            std::string(Detail::InteractionLabel(context.interaction)) + "\\"";
+        json += ",\"interaction_label\":\"" +
+            std::string(Detail::InteractionLabel(context.interaction)) + "\"";
         json += ",\"counterparty\":" + std::to_string(static_cast<unsigned>(context.counterparty));
         json += ",\"map\":" + std::to_string(context.mapId);
         json += ",\"zone\":" + std::to_string(context.zoneId);
