@@ -83,11 +83,17 @@ TrainingArena is useful for offline deterministic evaluation. Runtime learning m
 
 No complete local-model/GPT/Claude runtime path was confirmed in the inspected core. P0-A defines a provider-neutral async interface and queue contract only. Models must never block world/map threads or directly issue combat/movement/database actions. C++ rules remain authoritative; model outputs are suggestions that pass validation and policy gates.
 
-### E2. P0-A6 asynchronous model provider contract
+### E2. P0-A6 asynchronous model provider and WorldScript runtime
 
-P0-A6 adds a provider-neutral interface only. `IModelProvider::Generate` is a blocking adapter boundary that may be called only from a dedicated worker, never from World/Map/BotAI/WorldBrain/PlayerScript. Requests and results are compact DTOs; results are text-only and cannot express game actions. The bounded queue supports dedupe, cancellation, bot-scoped TTL cache and a circuit breaker. A strict validator checks task, locale, request ID, lifetime, output byte caps, control/markup and confidence.
+P0-A6 defines the provider-neutral, text-only model contract, bounded request queue, bot-scoped TTL cache, cancellation, output validator and circuit breaker. P0-A6-B adds a fixed provider-per-worker pool (maximum 16) and bounded result mailbox. P0-A6-C adds `ModelRuntime.h` and wires lifecycle/drain/cancellation into `BotWorldScript.cpp`:
+- WorldScript initializes runtime at startup and drains at most 32 completions per update.
+- PlayerScript cancels bot requests on logout, death and map transfer.
+- Shutdown stops/joins workers before clearing the mailbox.
+- Completion metadata is revalidated on the world thread; callbacks execute outside mailbox locks and exceptions are contained.
+- GitHub Actions run `46795641855` passed runtime dispatch, fixed-worker 1,000-request simulation, all HumanLike suites, MemoryLedger stub integration, world logic and Python report tests.
 
-P0-A6-B adds `ModelWorkerPool.h` and `ModelResultMailbox.h`: fixed provider-per-worker topology (max 16), bounded world-thread mailbox, request cancellation, provider exception handling, validation, expiry and shutdown clear. The worker pool is still not instantiated or wired to WorldScript; no provider SDK, API key, endpoint or network call is enabled. A synthetic test submits 1,000 unique bot requests through four fake workers and verifies max concurrent provider calls never exceeds four. This is not a live 1,000-bot server benchmark. Provider adapters must enforce deadlines/cooperative cancellation because C++ cannot safely terminate a blocked SDK thread. See `P0-A6-B-MODEL-WORKERS.md`. Existing curated dialogue remains the active fallback. Actual CoA build, local/cloud provider adapters, runtime mailbox integration and end-to-end dialogue tests remain future gates. Existing `AGENTS.md`/architecture docs still describe a handful-of-companions target and need reconciliation with the newer 1,000+ target. See `P0-A6-MODEL-PROVIDER-CONTRACT.md`.
+No provider adapter or completion consumer is registered by the module yet. The global runtime remains disabled by default, starts no threads and leaves curated dialogue unchanged. This is lifecycle/mailbox integration, not live model-powered gameplay. The synthetic 1,000-request test is not a live 1,000-bot server benchmark. Full CoA module build, provider adapters, actual dialogue consumer, server startup/shutdown and staged live load tests remain outstanding. See `P0-A6-C-WORLD-RUNTIME-BRIDGE.md`.
+
 
 ### F. 1,000+ population requires explicit budgets
 
