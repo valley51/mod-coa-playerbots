@@ -1,0 +1,401 @@
+#ifndef COA_PLAYERBOTS_HUMANLIKE_MODEL_REQUEST_QUEUE_H
+#define COA_PLAYERBOTS_HUMANLIKE_MODEL_REQUEST_QUEUE_H
+
+#include "humanlike/ModelProvider.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <mutex>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+namespace HumanLike
+{
+    enum class ModelEnqueueResult : std::uint8_t
+    {
+        Queued,
+        Coalesced,
+        Invalid,
+        QueueFull,
+        CircuitOpen
+    };
+
+    struct ModelQueueMetrics
+    {
+        std::uint64_t queued = 0;
+        std::uint64_t coalesced = 0;
+        std::uint64_t rejectedInvalid = 0;
+        std::uint64_t rejectedFull = 0;
+        std::uint64_t expired = 0;
+        std::uint64_t cancelled = 0;
+        std::uint64_t cacheHits = 0;
+        std::uint64_t providerFailures = 0;
+        std::uint64_t circuitOpens = 0;
+        std::size_t depth = 0;
+        std::size_t maxDepth = 0;
+    };
+
+    class ModelRequestQueue
+    {
+        struct RequestKey
+        {
+            std::uint64_t botGuid = 0;
+            std::uint64_t contextKey = 0;
+            ModelTask task = ModelTask::DialogueCandidate;
+            ModelLocale locale = ModelLocale::EnUS;
+
+            bool operator==(RequestKey const& other) const
+            {
+                return botGuid == other.botGuid && contextKey == other.contextKey &&
+                    task == other.task && locale == other.locale;
+            }
+        };
+
+        struct RequestKeyHash
+        {
+            std::size_t operator()(RequestKey const& key) const
+            {
+                std::uint64_t value = key.botGuid ^ (key.contextKey * 0x9e3779b97f4a7c15ULL);
+                value ^= (std::uint64_t(key.task) << 53) ^ (std::uint64_t(key.locale) << 59);
+                value ^= value >> 30;
+                value *= 0xbf58476d1ce4e5b9ULL;
+                value ^= value >> 27;
+                return static_cast<std::size_t>(value ^ (value >> 31));
+            }
+        };
+
+        struct CacheKey
+        {
+            std::uint64_t contextKey = 0;
+            ModelTask task = ModelTask::DialogueCandidate;
+            ModelLocale locale = ModelLocale::EnUS;
+
+            bool operator==(CacheKey const& other) const
+            {
+                return contextKey == other.contextKey && task == other.task && locale == other.locale;
+            }
+        };
+
+        struct CacheKeyHash
+        {
+            std::size_t operator()(CacheKey const& key) const
+            {
+                std::uint64_t value = key.contextKey ^
+                    (std::uint64_t(key.task) << 53) ^ (std::uint64_t(key.locale) << 59);
+                value ^= value >> 30;
+                value *= 0xbf58476d1ce4e5b9ULL;
+                value ^= value >> 27;
+                return static_cast<std::size_t>(value ^ (value >> 31));
+            }
+        };
+
+        struct CacheEntry
+        {
+            ModelResult result;
+            std::uint64_t expiresAtMs = 0;
+        };
+
+    public:
+        explicit ModelRequestQueue(
+            std::size_t capacity = 1024,
+            std::size_t cacheCapacity = 2048,
+            std::uint8_t failureThreshold = 3,
+            std::uint64_t circuitCooldownMs = 30000)
+            : _capacity(std::max<std::size_t>(1, capacity)),
+              _cacheCapacity(std::max<std::size_t>(1, cacheCapacity)),
+              _failureThreshold(std::max<std::uint8_t>(1, failureThreshold)),
+              _circuitCooldownMs(std::max<std::uint64_t>(1000, circuitCooldownMs))
+        {
+        }
+
+        ModelEnqueueResult Enqueue(ModelRequest request, std::uint64_t nowMs)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            if (!request.botGuid || !request.deadlineAtMs || request.deadlineAtMs <= nowMs ||
+                request.contextJson.size() > MAX_CONTEXT_BYTES ||
+                request.maxResponseChars == 0 || request.maxResponseChars > MAX_RESPONSE_CHARS ||
+                !IsValidTask(request.task) || !IsValidLocale(request.locale) ||
+                !IsValidPriority(request.priority))
+            {
+                ++_metrics.rejectedInvalid;
+                return ModelEnqueueResult::Invalid;
+            }
+
+            if (!ProviderAllowedLocked(nowMs))
+                return ModelEnqueueResult::CircuitOpen;
+
+            RequestKey const key{request.botGuid, request.contextKey, request.task, request.locale};
+            auto existing = _dedupe.find(key);
+            if (existing != _dedupe.end())
+            {
+                for (ModelRequest& queued : _queue)
+                {
+                    if (queued.requestId == existing->second)
+                    {
+                        queued.deadlineAtMs = std::max(queued.deadlineAtMs, request.deadlineAtMs);
+                        queued.priority = std::max(queued.priority, request.priority);
+                        ++_metrics.coalesced;
+                        return ModelEnqueueResult::Coalesced;
+                    }
+                }
+                _dedupe.erase(existing);
+            }
+
+            if (_queue.size() >= _capacity)
+            {
+                ++_metrics.rejectedFull;
+                return ModelEnqueueResult::QueueFull;
+            }
+
+            request.requestId = ++_nextRequestId;
+            request.createdAtMs = nowMs;
+            _dedupe.emplace(key, request.requestId);
+            _queue.push_back(std::move(request));
+            ++_metrics.queued;
+            _metrics.depth = _queue.size();
+            _metrics.maxDepth = std::max(_metrics.maxDepth, _queue.size());
+            return ModelEnqueueResult::Queued;
+        }
+
+        bool TakeNext(std::uint64_t nowMs, ModelRequest& out)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            for (auto it = _queue.begin(); it != _queue.end();)
+            {
+                if (it->cancellation.IsCancelled())
+                {
+                    EraseDedupe(*it);
+                    it = _queue.erase(it);
+                    ++_metrics.cancelled;
+                    continue;
+                }
+                if (it->deadlineAtMs <= nowMs)
+                {
+                    EraseDedupe(*it);
+                    it = _queue.erase(it);
+                    ++_metrics.expired;
+                    continue;
+                }
+                ++it;
+            }
+
+            if (_queue.empty())
+            {
+                _metrics.depth = 0;
+                return false;
+            }
+
+            auto selected = std::max_element(_queue.begin(), _queue.end(),
+                [](ModelRequest const& a, ModelRequest const& b)
+                {
+                    if (a.priority != b.priority)
+                        return a.priority < b.priority;
+                    return a.createdAtMs > b.createdAtMs;
+                });
+
+            out = std::move(*selected);
+            EraseDedupe(out);
+            _queue.erase(selected);
+            _metrics.depth = _queue.size();
+            return true;
+        }
+
+        bool Cancel(std::uint64_t requestId)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            for (auto it = _queue.begin(); it != _queue.end(); ++it)
+            {
+                if (it->requestId != requestId)
+                    continue;
+                it->cancellation.Cancel();
+                EraseDedupe(*it);
+                _queue.erase(it);
+                ++_metrics.cancelled;
+                _metrics.depth = _queue.size();
+                return true;
+            }
+            return false;
+        }
+
+        std::size_t CancelBot(std::uint64_t botGuid)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            std::size_t cancelled = 0;
+            for (auto it = _queue.begin(); it != _queue.end();)
+            {
+                if (it->botGuid != botGuid)
+                {
+                    ++it;
+                    continue;
+                }
+                it->cancellation.Cancel();
+                EraseDedupe(*it);
+                it = _queue.erase(it);
+                ++cancelled;
+            }
+            _metrics.cancelled += cancelled;
+            _metrics.depth = _queue.size();
+            return cancelled;
+        }
+
+        bool CacheGet(ModelTask task, ModelLocale locale, std::uint64_t contextKey,
+            std::uint64_t nowMs, ModelResult& out)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            CacheKey const key{contextKey, task, locale};
+            auto found = _cache.find(key);
+            if (found == _cache.end())
+                return false;
+            if (found->second.expiresAtMs <= nowMs)
+            {
+                _cache.erase(found);
+                return false;
+            }
+            out = found->second.result;
+            ++_metrics.cacheHits;
+            return true;
+        }
+
+        bool CachePut(ModelResult result, std::uint64_t nowMs, std::uint64_t ttlMs)
+        {
+            if (!ttlMs || result.expiresAtMs <= nowMs)
+                return false;
+            std::lock_guard<std::mutex> lock(_mutex);
+            CacheKey const key{result.requestId, result.task, result.locale};
+            // Cache identity is supplied by CachePutForContext below; this overload is retained
+            // only for callers whose request ID is also their immutable context key.
+            PutCacheLocked(key, std::move(result), nowMs, ttlMs);
+            return true;
+        }
+
+        bool CachePutForContext(ModelResult result, std::uint64_t contextKey,
+            std::uint64_t nowMs, std::uint64_t ttlMs)
+        {
+            if (!ttlMs || result.expiresAtMs <= nowMs)
+                return false;
+            std::lock_guard<std::mutex> lock(_mutex);
+            CacheKey const key{contextKey, result.task, result.locale};
+            PutCacheLocked(key, std::move(result), nowMs, ttlMs);
+            return true;
+        }
+
+        bool ProviderAllowed(std::uint64_t nowMs)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            return ProviderAllowedLocked(nowMs);
+        }
+
+        void ReportProviderSuccess()
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            _consecutiveFailures = 0;
+            _circuitOpenUntilMs = 0;
+            _halfOpenProbeInFlight = false;
+        }
+
+        void ReportProviderFailure(std::uint64_t nowMs)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            ++_metrics.providerFailures;
+            if (_consecutiveFailures < UINT8_MAX)
+                ++_consecutiveFailures;
+            if (_consecutiveFailures >= _failureThreshold)
+            {
+                _circuitOpenUntilMs = nowMs + _circuitCooldownMs;
+                _halfOpenProbeInFlight = false;
+                ++_metrics.circuitOpens;
+            }
+        }
+
+        ModelQueueMetrics Metrics() const
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            ModelQueueMetrics result = _metrics;
+            result.depth = _queue.size();
+            return result;
+        }
+
+        std::size_t Capacity() const { return _capacity; }
+        std::size_t CacheCapacity() const { return _cacheCapacity; }
+
+    private:
+        static constexpr std::size_t MAX_CONTEXT_BYTES = 4096;
+        static constexpr std::uint16_t MAX_RESPONSE_CHARS = 2048;
+
+        static bool IsValidTask(ModelTask task)
+        {
+            return task <= ModelTask::OutcomeSummary;
+        }
+
+        static bool IsValidLocale(ModelLocale locale)
+        {
+            return locale <= ModelLocale::KoKR;
+        }
+
+        static bool IsValidPriority(ModelPriority priority)
+        {
+            return priority <= ModelPriority::Interactive;
+        }
+
+        bool ProviderAllowedLocked(std::uint64_t nowMs)
+        {
+            if (!_circuitOpenUntilMs)
+                return true;
+            if (nowMs < _circuitOpenUntilMs)
+                return false;
+            if (_halfOpenProbeInFlight)
+                return false;
+            _halfOpenProbeInFlight = true;
+            return true;
+        }
+
+        void EraseDedupe(ModelRequest const& request)
+        {
+            RequestKey const key{request.botGuid, request.contextKey, request.task, request.locale};
+            auto found = _dedupe.find(key);
+            if (found != _dedupe.end() && found->second == request.requestId)
+                _dedupe.erase(found);
+        }
+
+        void PutCacheLocked(CacheKey const& key, ModelResult result,
+            std::uint64_t nowMs, std::uint64_t ttlMs)
+        {
+            auto existing = _cache.find(key);
+            if (existing != _cache.end())
+                _cache.erase(existing);
+
+            while (_cache.size() >= _cacheCapacity && !_cacheOrder.empty())
+            {
+                CacheKey const oldest = _cacheOrder.front();
+                _cacheOrder.pop_front();
+                _cache.erase(oldest);
+            }
+
+            std::uint64_t const ttlExpiry = nowMs + ttlMs;
+            std::uint64_t const expiry = std::min(result.expiresAtMs, ttlExpiry);
+            result.expiresAtMs = expiry;
+            _cache.emplace(key, CacheEntry{std::move(result), expiry});
+            _cacheOrder.push_back(key);
+        }
+
+        const std::size_t _capacity;
+        const std::size_t _cacheCapacity;
+        const std::uint8_t _failureThreshold;
+        const std::uint64_t _circuitCooldownMs;
+        mutable std::mutex _mutex;
+        std::deque<ModelRequest> _queue;
+        std::unordered_map<RequestKey, std::uint64_t, RequestKeyHash> _dedupe;
+        std::unordered_map<CacheKey, CacheEntry, CacheKeyHash> _cache;
+        std::deque<CacheKey> _cacheOrder;
+        std::uint64_t _nextRequestId = 0;
+        std::uint8_t _consecutiveFailures = 0;
+        std::uint64_t _circuitOpenUntilMs = 0;
+        bool _halfOpenProbeInFlight = false;
+        ModelQueueMetrics _metrics;
+    };
+}
+
+#endif // COA_PLAYERBOTS_HUMANLIKE_MODEL_REQUEST_QUEUE_H
