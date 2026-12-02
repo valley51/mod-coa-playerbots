@@ -1,0 +1,88 @@
+# P0-A6-M — CoA full-build gate
+
+## Current result
+
+**Full CoA module/worldserver build: NOT RUN.** The GitHub Actions workflow in
+this repository compiles standalone policy/contract tests. It does not compile
+`module/src/BotWorldScript.cpp`, `WorldParties.cpp`, or the complete module
+against the target CoA core.
+
+The core checkout inspected for this gate was
+`Conquest-of-AzerothCore/azerothcore-wotlk-coa`, `main`, commit
+`538faa963fa7cc1b1bfd468cbf15bcbd191e77a4`. This is a public reference
+snapshot, not proof that it matches the user's private/local Windows build
+checkout.
+
+## Core API audit
+
+Verified present in that public snapshot:
+
+- `WorldSession.h`: public `LoginQueryHolder` declaration
+- `IWorld.h` and `World.h`: `AddQueryHolderCallback`
+- `Group.h`: `GetRolls()` and group packet broadcast API
+- `PlayerScript.h`: `PLAYERHOOK_ON_AFTER_GROUP_CHAT`
+- Chat packet builder and player chat script hooks
+
+Not present in that public snapshot, but referenced by the module or required
+by the documented module integration:
+
+- `Guild.h`: `friend class BotMgr`
+- `LFGMgr.h`: `GetProposalIdForPlayer`
+- `PlayerScript.h`: `PLAYERHOOK_ON_PETITION_OFFERED`
+- `ScriptMgr.h` and `PetitionsHandler.cpp`: `OnPetitionOffered` hook wiring
+- `src/server/coa/AscensionClassServiceBridge.h` and its two forwarding
+  definitions in `AscensionCompat.cpp`
+
+The bridge helper in this repository handles only the final Ascension bridge
+patch. It does not invent or reapply the other historical core working-tree
+changes. Those must be reconciled against the exact target core checkout.
+
+## New build tools
+
+### Recursive module mirror
+
+```bash
+python tools/mirror_coa_module.py --core-root <core-checkout>
+python tools/mirror_coa_module.py --core-root <core-checkout> --check
+```
+
+Copies all nested `.h/.hpp/.cpp/.cc/.cxx` files while preserving paths.
+It is additive/update-only and never deletes destination files.
+
+### Ascension bridge patch
+
+```bash
+python tools/apply_coa_core_bridge.py --core-root <core-checkout>
+python tools/apply_coa_core_bridge.py --core-root <core-checkout> --apply
+```
+
+The first command is a dry-run. The second applies only after validating the
+expected Ascension service signatures and insertion point. Review the core
+checkout's `git diff` after applying.
+
+### Full preflight
+
+```bash
+python tools/check_coa_core_prereqs.py --core-root <core-checkout>
+```
+
+This checks the required core API surface and the recursive module mirror.
+It must pass before attempting the full build.
+
+## Required local build gate
+
+On the Windows CoA development checkout:
+
+1. Reconcile the missing core APIs listed above; do not overwrite unrelated
+   working-tree changes.
+2. Run the recursive module mirror.
+3. Apply the Ascension bridge patch if the local checkout lacks it.
+4. Run the full preflight and keep its output with the build log.
+5. Re-run CMake configure after new module source files are mirrored.
+6. From the configured Visual Studio x64 environment, run
+   `ninja worldserver`.
+7. Record the exact CoA core HEAD, core working-tree diff, compiler version,
+   CMake cache options, and first failing compiler/linker diagnostic.
+
+No inference is made here about live server behavior, Ollama connectivity,
+or 1,000+ Bot capacity. Those are later staged gates after a clean full build.
