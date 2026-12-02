@@ -1,11 +1,13 @@
 #include "engine/BotDebugLog.h"
 #include "WorldParties.h"
+#include "WorldPacket.h"
 #include "humanlike/MemoryLedger.h"
 #include "humanlike/ModelRuntime.h"
 #include "humanlike/SocialDialogueRequest.h"
 #include "humanlike/SocialDialogueConsumer.h"
 #include "BotAI.h"
 #include "CellImpl.h"
+#include "Chat.h"
 #include "DatabaseEnv.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
@@ -295,8 +297,13 @@ namespace
 
     void ConsumePartyDialogue(Player* bot, Player* other)
     {
-        if (!bot || !other)
+        if (!bot || !other || !bot->IsInWorld() || !other->IsInWorld())
             return;
+        Group* group = bot->GetGroup();
+        if (!group || other->GetGroup() != group ||
+            !group->IsMember(bot->GetGUID()) || !group->IsMember(other->GetGUID()))
+            return;
+
         BrainState* brain = FindState(bot->GetGUID());
         if (!brain)
             return;
@@ -310,14 +317,27 @@ namespace
             HumanLike::GlobalModelAdvisoryInbox(), context, result))
             return;
 
-        // I-stage consumes only validated, current-context advisory text. Actual
-        // PARTY chat dispatch is deliberately held until the target core's chat API
-        // and recipient-session semantics are compiled against the exact CoA revision.
-        NoteEvent(*brain, Acore::StringFormat("social dialogue ready with {}",
-            other->GetName()));
+        // ModelResultValidator has already rejected control characters and markup.
+        // Run the normal group-chat script gate before constructing a PARTY packet.
+        std::string message = result.text;
+        if (!sScriptMgr->OnPlayerCanUseChat(bot, CHAT_MSG_PARTY, LANG_UNIVERSAL, message, group))
+            return;
+        if (message.empty() || message.size() > 240)
+            return;
+
+        WorldPacket packet;
+        ChatHandler::BuildChatPacket(
+            packet, CHAT_MSG_PARTY, LANG_UNIVERSAL, bot, nullptr, message);
+        group->BroadcastPacket(
+            &packet, false, group->GetMemberGroup(bot->GetGUID()));
+
+        sScriptMgr->OnPlayerAfterChat(
+            bot, CHAT_MSG_PARTY, LANG_UNIVERSAL, message, group);
+
+        NoteEvent(*brain, Acore::StringFormat("chatted with {}", other->GetName()));
         LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()),
-            "Bot '{}' has a validated social dialogue candidate for '{}': {}",
-            bot->GetName(), other->GetName(), result.text);
+            "Bot '{}' sent a PARTY dialogue line to its group ({} bytes).",
+            bot->GetName(), message.size());
         HumanLike::GlobalMemoryLedger().Record(
             context.botGuid, HumanLike::MemoryEventType::DialogueInteraction,
             0, context.counterpartyGuid, 1, HumanLike::MemoryImportance::Normal);
