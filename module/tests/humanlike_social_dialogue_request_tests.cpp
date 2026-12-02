@@ -50,6 +50,7 @@ int main()
     SocialDialogueContext reserved = context;
     reserved.sociability = 20;
     reserved.relationshipTier = RelationshipTier::Unknown;
+    reserved.conversationCount = 0;
     ModelRequest reservedRequest;
     assert(BuildSocialDialogueRequest(reserved, reservedRequest));
     assert(reservedRequest.contextJson.find("\"social_tone\":\"reserved\"") != std::string::npos);
