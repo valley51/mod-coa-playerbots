@@ -1,6 +1,7 @@
 #include "humanlike/LocalModelProvider.h"
 
 #include <cassert>
+#include <chrono>
 #include <cstdint>
 #include <iostream>
 #include <string>
@@ -36,8 +37,8 @@ namespace
         request.requestId = 7;
         request.botGuid = 42;
         request.contextKey = 99;
-        request.createdAtMs = 1000;
-        request.deadlineAtMs = 6000;
+        request.createdAtMs = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+        request.deadlineAtMs = request.createdAtMs + 6000;
         request.maxResponseBytes = 240;
         request.contextJson = R"({"event":"quest_completed","zone":"Durotar"})";
         return request;
