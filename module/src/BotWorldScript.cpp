@@ -11,6 +11,7 @@
 #include "humanlike/ModelAdvisoryInbox.h"
 #include "humanlike/SocialDialogueConsumer.h"
 #include "humanlike/SocialChatPolicy.h"
+#include "humanlike/SocialChatPendingQueue.h"
 #include "humanlike/SocialDialogueRequest.h"
 #include "world/WorldBrainState.h"
 #include "DangerMap.h"
@@ -22,6 +23,9 @@
 #include "KillRewarder.h"
 #include "Log.h"
 #include "Group.h"
+#include "Chat.h"
+#include "ObjectAccessor.h"
+#include "WorldPacket.h"
 #include "Player.h"
 #include "QuestDef.h"
 #include "PlayerScript.h"
@@ -88,6 +92,102 @@ namespace
     }
 }
 
+
+namespace
+{
+    void ProcessPendingHumanChatResponses()
+    {
+        if (!HumanLike::GlobalModelRuntime().IsEnabled())
+            return;
+
+        std::uint64_t const nowMs = HumanLike::ModelWorkerPool::NowMs();
+        for (std::size_t processed = 0; processed < 16; ++processed)
+        {
+            HumanLike::PendingHumanChatResponse pending;
+            if (!HumanLike::GlobalSocialChatPendingQueue().Pop(pending))
+                break;
+            if (pending.expiresAtMs <= nowMs)
+                continue;
+
+            Player* bot = ObjectAccessor::FindPlayer(pending.botGuid);
+            Player* human = ObjectAccessor::FindPlayer(pending.playerGuid);
+            if (!bot || !human || !bot->IsInWorld() || !human->IsInWorld() ||
+                !bot->IsAlive() || !human->IsAlive() ||
+                bot->IsInCombat() || human->IsInCombat() ||
+                !bot->GetSession() || !human->GetSession() ||
+                !BotMgr::IsBotAccountId(bot->GetSession()->GetAccountId()) ||
+                BotMgr::IsBotAccountId(human->GetSession()->GetAccountId()) ||
+                !bot->GetGroup() || bot->GetGroup() != human->GetGroup() ||
+                bot->GetMap() != human->GetMap() ||
+                bot->GetGroup()->GetMemberGroup(bot->GetGUID()) !=
+                    bot->GetGroup()->GetMemberGroup(human->GetGUID()))
+            {
+                HumanLike::GlobalSocialChatPendingQueue().Forget(pending.botGuid);
+                continue;
+            }
+
+            WorldBrainInternal::BrainState* brain =
+                WorldBrainInternal::FindState(bot->GetGUID());
+            if (!brain)
+                continue;
+
+            HumanLike::SocialDialogueContext context;
+            context.botGuid = bot->GetGUID().GetCounter();
+            context.counterpartyGuid = human->GetGUID().GetCounter();
+            context.nowMs = nowMs;
+            context.mapId = bot->GetMapId();
+            context.zoneId = bot->GetZoneId();
+            context.botLevel = bot->GetLevel();
+            context.sociability = static_cast<std::uint8_t>(
+                std::min<unsigned>(100, brain->persona.sociability));
+            context.interaction = pending.interaction;
+            context.counterparty = HumanLike::SocialCounterpartyKind::RealPlayer;
+            context.locale = HumanLike::ModelLocale::EnUS;
+
+            HumanLike::RelationshipRecord relationship;
+            if (HumanLike::GlobalMemoryLedger().Relationship(
+                context.botGuid, context.counterpartyGuid, relationship))
+            {
+                context.relationshipAffinity = static_cast<std::uint16_t>(
+                    std::clamp(relationship.scores.affinity, 0, 100));
+                context.relationshipTrust = static_cast<std::uint16_t>(
+                    std::clamp(relationship.scores.trust, 0, 100));
+                context.relationshipConflict = static_cast<std::uint16_t>(
+                    std::clamp(relationship.scores.conflict, 0, 100));
+            }
+
+            HumanLike::ModelResult result;
+            if (!HumanLike::GlobalSocialDialogueConsumer().TryConsume(
+                HumanLike::GlobalModelAdvisoryInbox(), context, result))
+            {
+                HumanLike::GlobalSocialChatPendingQueue().Requeue(pending);
+                continue;
+            }
+
+            Group* group = bot->GetGroup();
+            std::string message = result.text;
+            if (!group || !sScriptMgr->OnPlayerCanUseChat(
+                bot, CHAT_MSG_PARTY, LANG_UNIVERSAL, message, group) ||
+                message.empty() || message.size() > 240)
+                continue;
+
+            WorldPacket packet;
+            ChatHandler::BuildChatPacket(
+                packet, CHAT_MSG_PARTY, LANG_UNIVERSAL, bot, nullptr, message);
+            group->BroadcastPacket(
+                &packet, false, group->GetMemberGroup(bot->GetGUID()));
+            sScriptMgr->OnPlayerAfterChat(
+                bot, CHAT_MSG_PARTY, LANG_UNIVERSAL, message, group);
+
+            NoteEvent(*brain, Acore::StringFormat("replied to {}", human->GetName()));
+            HumanLike::GlobalMemoryLedger().Record(
+                context.botGuid, HumanLike::MemoryEventType::DialogueInteraction,
+                static_cast<std::uint32_t>(pending.interaction),
+                context.counterpartyGuid, 1, HumanLike::MemoryImportance::Normal);
+        }
+    }
+}
+
 class coa_playerbots_worldscript : public WorldScript
 {
 public:
@@ -98,6 +198,7 @@ public:
         CoaTraining::Update(diff);
         sBotMgr->Update(diff);
         HumanLike::GlobalModelRuntime().Update(HumanLike::ModelWorkerPool::NowMs(), 32);
+        ProcessPendingHumanChatResponses();
         HumanLike::GlobalMemoryLedger().Update(diff);
     }
 
@@ -111,6 +212,8 @@ public:
         HumanLike::GlobalModelRuntime().Shutdown();
         HumanLike::GlobalModelAdvisoryInbox().Clear();
         HumanLike::GlobalSocialDialogueConsumer().Clear();
+        HumanLike::GlobalSocialChatRequestGate().Clear();
+        HumanLike::GlobalSocialChatPendingQueue().Clear();
         if (!sBotMgr->BotsEnabled())
             return;
         WorldEncounterDirector::ResetAll();
