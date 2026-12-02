@@ -135,8 +135,11 @@ int main()
     stale.botGuid = 77;
     stale.status = ModelProviderStatus::Success;
     stale.result.expiresAtMs = 10000;
+    ModelCancellation mailboxBotToken;
+    stale.cancellation = mailboxBotToken;
     assert(staleMailbox.TryPost(stale));
     assert(staleMailbox.CancelBot(77) == 1);
+    assert(mailboxBotToken.IsCancelled());
     std::vector<ModelCompletion> staleDrain;
     assert(staleMailbox.Drain(4, 100, staleDrain) == 0);
 
