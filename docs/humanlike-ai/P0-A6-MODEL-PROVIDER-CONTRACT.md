@@ -117,7 +117,7 @@ Do not add one thread, model process or HTTP client per bot.
 - bot-scoped validated cache and TTL;
 - provider outage, open circuit and single half-open probe.
 
-CI compiles with C++20, `-Wall -Wextra -Werror`, then runs the test binary. This verifies the provider contract and pure queue/validator code only. It does not validate a real local model, cloud SDK, worker thread integration, real-time dialogue delivery or full CoA module compilation.
+CI run `46790123359` passed at commit `d27c3471fa0fad99421d6d72650867caa7cb50cb`. It compiles with C++20, `-Wall -Wextra -Werror`, then runs the test binary, the other HumanLike suites, world logic and Python report tests. This verifies the provider contract and pure queue/validator code only. It does not validate a real local model, cloud SDK, worker thread integration, real-time dialogue delivery or full CoA module compilation.
 
 ## Activation
 
