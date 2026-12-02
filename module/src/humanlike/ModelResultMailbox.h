@@ -18,6 +18,7 @@ namespace HumanLike
         std::uint64_t contextKey = 0;
         std::uint64_t completedAtMs = 0;
         ModelProviderStatus status = ModelProviderStatus::InternalError;
+        ModelCancellation cancellation;
         ModelResult result;
     };
 
@@ -69,6 +70,11 @@ namespace HumanLike
                 ++inspected;
                 ModelCompletion item = std::move(_items.front());
                 _items.pop_front();
+                if (item.cancellation.IsCancelled())
+                {
+                    ++_metrics.cancelled;
+                    continue;
+                }
 
                 std::uint64_t const failureExpiry =
                     item.completedAtMs > UINT64_MAX - FAILURE_RESULT_TTL_MS
@@ -110,6 +116,14 @@ namespace HumanLike
             _metrics.cancelled += removed;
             _metrics.depth = _items.size();
             return removed;
+        }
+
+        void Clear()
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            _metrics.cancelled += _items.size();
+            _items.clear();
+            _metrics.depth = 0;
         }
 
         std::size_t Size() const
