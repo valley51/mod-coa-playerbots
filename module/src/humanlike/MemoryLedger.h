@@ -260,6 +260,24 @@ namespace HumanLike
             return found == _summaries.end() ? MemorySummary{} : found->second;
         }
 
+        std::uint64_t ConversationCount(std::uint64_t botGuid, std::uint64_t otherGuid) const
+        {
+            if (!botGuid || !otherGuid)
+                return 0;
+            std::lock_guard<std::mutex> lock(_memoryMutex);
+            std::uint64_t total = 0;
+            for (auto const& entry : _summaries)
+            {
+                MemorySummaryKey const& key = entry.first;
+                if (key.botGuid != botGuid || key.otherGuid != otherGuid ||
+                    key.type != MemoryEventType::DialogueInteraction)
+                    continue;
+                std::uint64_t const count = entry.second.eventCount;
+                total = total > UINT64_MAX - count ? UINT64_MAX : total + count;
+            }
+            return total;
+        }
+
         std::vector<RelationshipRecord> TopRelationships(std::uint64_t botGuid, std::size_t limit = 16) const
         {
             return _relationships.Top(botGuid, limit, NowUnixMs());
