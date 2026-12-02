@@ -44,16 +44,17 @@ All producers submit compact numeric DTOs. No player names, chat text, model pro
 
 1. Back up the Character database.
 2. Apply `dist/sql/2026_12_02_01_humanlike_memory_ledger.sql` to the Character database.
-3. Add/merge these settings into the active module config:
+3. Apply `dist/sql/2026_12_02_02_humanlike_relationship_store.sql` to the Character database.
+4. Add/merge these settings into the active module config:
    ```ini
    CoaBots.HumanLike.Memory.Enable = 1
    CoaBots.HumanLike.Memory.EventRetentionDays = 30
    CoaBots.HumanLike.Memory.SummaryRetentionDays = 365
    ```
-4. Restart worldserver. The ledger loads the recent-event cache and long-term summary cache during startup.
-5. Verify the initialization log and then inspect the Character database tables after bots produce events.
+5. Restart worldserver. The ledger loads recent events, long-term summaries and bounded relationship edges during startup.
+6. Verify the initialization log and then inspect the Character database tables after bots produce events.
 
-The shipped default is `Enable = 0` intentionally. Do not enable before applying the SQL migration. No existing character tables or PlayerSettings slots are modified.
+The shipped default is `Enable = 0` intentionally. Do not enable before applying the SQL migration. No existing character tables or PlayerSettings slots are modified. P0-A5 relationship scoring, decay and safety-gated runtime integration are documented in `P0-A5-RELATIONSHIP-NETWORK.md`.
 
 ## Retention
 
