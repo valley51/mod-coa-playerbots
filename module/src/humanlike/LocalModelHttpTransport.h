@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <cstdint>
 #include <string>
 #include <thread>
@@ -222,6 +223,14 @@ namespace HumanLike
             if (fd < 0)
                 return LocalHttpStatus::Unavailable;
             auto closeSocket = [&]() { ::close(fd); };
+#ifdef SO_NOSIGPIPE
+            int noSigPipe = 1;
+            if (setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof(noSigPipe)) < 0)
+            {
+                closeSocket();
+                return LocalHttpStatus::Unavailable;
+            }
+#endif
             int flags = fcntl(fd, F_GETFL, 0);
             if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0)
             {
@@ -274,7 +283,11 @@ namespace HumanLike
                     closeSocket();
                     return wait;
                 }
+#ifdef MSG_NOSIGNAL
+                ssize_t count = ::send(fd, request.data() + sent, request.size() - sent, MSG_NOSIGNAL);
+#else
                 ssize_t count = ::send(fd, request.data() + sent, request.size() - sent, 0);
+#endif
                 if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
                     continue;
                 if (count <= 0)
