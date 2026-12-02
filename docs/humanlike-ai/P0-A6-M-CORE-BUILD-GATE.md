@@ -178,3 +178,10 @@ pool, game-thread delivery or real player chat integration works; those remain
 separate acceptance gates.
 
 - The Python smoke-test utility also installs an explicit no-redirect handler; proxy discovery and HTTP redirects are both disabled so a local endpoint cannot redirect the diagnostic request to a remote host.
+
+## P0-A6-M4 — runtime health observability
+
+- `WorldScript::OnUpdate` now emits one HumanLike model health summary every 60 seconds while the local runtime is enabled.
+- The summary includes worker count/active workers/running state, request queue depth and cumulative queued/coalesced/cache-hit counts, completed/success/failure/invalid/cancelled counts, mailbox depth/drops, delivered/invalidated completions and handler exceptions.
+- Diagnostics are disabled automatically when the model runtime is disabled and do not print prompt content, player identifiers, generated text, endpoint credentials or account data.
+- This gives the macOS server log a way to distinguish runtime startup from actual provider success/failure during a local Ollama smoke/integration session.
