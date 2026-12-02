@@ -9,6 +9,7 @@
 #include "humanlike/LocalModelHttpTransport.h"
 #include "humanlike/LocalModelProvider.h"
 #include "humanlike/ModelAdvisoryInbox.h"
+#include "humanlike/SocialDialogueConsumer.h"
 #include "DangerMap.h"
 #include "world/encounters/WorldEncounterDirector.h"
 #include "Config.h"
@@ -106,6 +107,7 @@ public:
         CoaTraining::Shutdown();
         HumanLike::GlobalModelRuntime().Shutdown();
         HumanLike::GlobalModelAdvisoryInbox().Clear();
+        HumanLike::GlobalSocialDialogueConsumer().Clear();
         if (!sBotMgr->BotsEnabled())
             return;
         WorldEncounterDirector::ResetAll();
@@ -162,6 +164,7 @@ public:
             uint64 const botGuid = player->GetGUID().GetCounter();
             HumanLike::GlobalModelRuntime().CancelBot(botGuid);
             HumanLike::GlobalModelAdvisoryInbox().CancelBot(botGuid);
+            HumanLike::GlobalSocialDialogueConsumer().ForgetBot(botGuid);
         }
         WorldEncounterDirector::OnPlayerLogout(player->GetGUID());
     }
@@ -189,6 +192,7 @@ public:
         uint64 const botGuid = player->GetGUID().GetCounter();
         HumanLike::GlobalModelRuntime().CancelBot(botGuid);
         HumanLike::GlobalModelAdvisoryInbox().CancelBot(botGuid);
+        HumanLike::GlobalSocialDialogueConsumer().ForgetBot(botGuid);
         DangerMap::NoteDeath(player->GetMapId(), player->GetPositionX(), player->GetPositionY());
         HumanLike::GlobalMemoryLedger().Record(player->GetGUID().GetCounter(),
             HumanLike::MemoryEventType::Death, player->GetMapId(), 0, 1,
@@ -246,6 +250,7 @@ public:
         uint64 const botGuid = player->GetGUID().GetCounter();
         HumanLike::GlobalModelRuntime().CancelBot(botGuid);
         HumanLike::GlobalModelAdvisoryInbox().CancelBot(botGuid);
+        HumanLike::GlobalSocialDialogueConsumer().ForgetBot(botGuid);
 
         Map* map = player->GetMap();
         if (!map || !(map->IsDungeon() || map->IsRaid()))
