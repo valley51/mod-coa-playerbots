@@ -45,6 +45,7 @@ namespace HumanLike
         std::uint64_t lastInteractionAtMs = 0;
         std::uint64_t lastDecayAtMs = 0;
         MemoryEventType lastEventType = MemoryEventType::PlayerHelped;
+        std::uint64_t cacheGeneration = 0; // runtime-only identity for eviction queue entries
 
         RelationshipTier Tier(std::uint64_t nowMs) const
         {
@@ -79,6 +80,12 @@ namespace HumanLike
     // created only when a second real event is observed from the other bot's perspective.
     class RelationshipStore
     {
+        struct RelationshipOrderEntry
+        {
+            RelationshipKey key;
+            std::uint64_t generation = 0;
+        };
+
     public:
         explicit RelationshipStore(std::size_t globalCapacity = 65536, std::size_t perBotCapacity = 64)
             : _globalCapacity(std::max<std::size_t>(1, globalCapacity)),
@@ -109,9 +116,10 @@ namespace HumanLike
                 record.lastInteractionAtMs = event.occurredAtMs;
                 record.lastDecayAtMs = event.occurredAtMs;
                 record.lastEventType = event.type;
+                record.cacheGeneration = ++_nextGeneration;
                 found = _records.emplace(key, record).first;
                 _byBot[event.botGuid].push_back(key);
-                _insertionOrder.push_back(key);
+                _insertionOrder.push_back(RelationshipOrderEntry{key, record.cacheGeneration});
                 _decayOrder.push_back(key);
                 ++_metrics.inserted;
             }
@@ -140,9 +148,11 @@ namespace HumanLike
                 return;
             EnsureCapacity(record.key.botGuid);
             RelationshipKey const key = record.key;
+            record.cacheGeneration = ++_nextGeneration;
+            std::uint64_t const generation = record.cacheGeneration;
             _records.emplace(key, std::move(record));
             _byBot[key.botGuid].push_back(key);
-            _insertionOrder.push_back(key);
+            _insertionOrder.push_back(RelationshipOrderEntry{key, generation});
             _decayOrder.push_back(key);
             ++_metrics.restored;
             _metrics.size = _records.size();
@@ -198,9 +208,10 @@ namespace HumanLike
         {
             std::lock_guard<std::mutex> lock(_mutex);
             std::size_t processed = 0;
-            while (processed < limit && _decayCursor < _decayOrder.size())
+            while (processed < limit && !_decayOrder.empty())
             {
-                RelationshipKey const key = _decayOrder[_decayCursor++];
+                RelationshipKey const key = _decayOrder.front();
+                _decayOrder.pop_front();
                 auto found = _records.find(key);
                 if (found == _records.end())
                     continue;
@@ -208,17 +219,8 @@ namespace HumanLike
                 Decay(found->second.scores, found->second.lastDecayAtMs, nowMs);
                 if (found->second.lastDecayAtMs != before)
                     ++_metrics.decayed;
+                _decayOrder.push_back(key);
                 ++processed;
-            }
-            if (_decayCursor >= _decayOrder.size())
-            {
-                _decayOrder.clear();
-                _decayCursor = 0;
-                for (auto const& [key, record] : _records)
-                {
-                    (void)record;
-                    _decayOrder.push_back(key);
-                }
             }
             return processed;
         }
@@ -250,16 +252,16 @@ namespace HumanLike
 
             while (_records.size() >= _globalCapacity && !_insertionOrder.empty())
             {
-                RelationshipKey const oldest = _insertionOrder.front();
+                RelationshipOrderEntry const oldest = _insertionOrder.front();
                 _insertionOrder.pop_front();
-                auto found = _records.find(oldest);
-                if (found != _records.end())
+                auto found = _records.find(oldest.key);
+                if (found != _records.end() && found->second.cacheGeneration == oldest.generation)
                 {
-                    auto bot = _byBot.find(oldest.botGuid);
+                    auto bot = _byBot.find(oldest.key.botGuid);
                     if (bot != _byBot.end())
                     {
                         auto& keys = bot->second;
-                        keys.erase(std::remove(keys.begin(), keys.end(), oldest), keys.end());
+                        keys.erase(std::remove(keys.begin(), keys.end(), oldest.key), keys.end());
                         if (keys.empty())
                             _byBot.erase(bot);
                     }
@@ -270,10 +272,13 @@ namespace HumanLike
 
             if (_insertionOrder.size() > _globalCapacity * 2)
             {
-                std::deque<RelationshipKey> compacted;
-                for (RelationshipKey const& key : _insertionOrder)
-                    if (_records.find(key) != _records.end())
-                        compacted.push_back(key);
+                std::deque<RelationshipOrderEntry> compacted;
+                for (RelationshipOrderEntry const& entry : _insertionOrder)
+                {
+                    auto found = _records.find(entry.key);
+                    if (found != _records.end() && found->second.cacheGeneration == entry.generation)
+                        compacted.push_back(entry);
+                }
                 _insertionOrder.swap(compacted);
             }
         }
@@ -283,9 +288,9 @@ namespace HumanLike
         mutable std::mutex _mutex;
         std::unordered_map<RelationshipKey, RelationshipRecord, RelationshipKeyHash> _records;
         std::unordered_map<std::uint64_t, std::deque<RelationshipKey>> _byBot;
-        std::deque<RelationshipKey> _insertionOrder;
-        std::vector<RelationshipKey> _decayOrder;
-        std::size_t _decayCursor = 0;
+        std::deque<RelationshipOrderEntry> _insertionOrder;
+        std::deque<RelationshipKey> _decayOrder;
+        std::uint64_t _nextGeneration = 0;
         RelationshipStoreMetrics _metrics;
     };
 }
