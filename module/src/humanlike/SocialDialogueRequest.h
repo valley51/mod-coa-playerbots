@@ -2,6 +2,7 @@
 #define COA_PLAYERBOTS_HUMANLIKE_SOCIAL_DIALOGUE_REQUEST_H
 
 #include "humanlike/ModelProvider.h"
+#include "humanlike/RelationshipPolicy.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -40,6 +41,8 @@ namespace HumanLike
         std::uint16_t relationshipAffinity = 0;
         std::uint16_t relationshipTrust = 0;
         std::uint16_t relationshipConflict = 0;
+        std::uint16_t conversationCount = 0;
+        RelationshipTier relationshipTier = RelationshipTier::Unknown;
         std::uint8_t botLevel = 1;
         std::uint8_t socialInitiative = 50;
         std::uint8_t sociability = 50;
@@ -65,6 +68,26 @@ namespace HumanLike
                 case SocialInteractionKind::PlayerAskedForHelp: return "player_asked_for_help";
             }
             return "unknown";
+        }
+
+        inline char const* RelationshipTierLabel(RelationshipTier value)
+        {
+            return TierName(value);
+        }
+
+        inline char const* SocialToneLabel(SocialDialogueContext const& context)
+        {
+            if (context.relationshipTier == RelationshipTier::Rival)
+                return "cautious";
+            if (context.relationshipTier == RelationshipTier::Trusted)
+                return "warm";
+            if (context.relationshipTier == RelationshipTier::Friend)
+                return "friendly";
+            if (context.sociability < 35)
+                return "reserved";
+            if (context.sociability >= 80)
+                return "outgoing";
+            return "polite";
         }
 
         inline std::uint64_t SocialContextHash(std::string const& value)
@@ -124,6 +147,12 @@ namespace HumanLike
         json += ",\"affinity\":" + std::to_string(std::min<unsigned>(1000, context.relationshipAffinity));
         json += ",\"trust\":" + std::to_string(std::min<unsigned>(1000, context.relationshipTrust));
         json += ",\"conflict\":" + std::to_string(std::min<unsigned>(1000, context.relationshipConflict));
+        json += ",\"relationship_tier\":\"" +
+            std::string(Detail::RelationshipTierLabel(context.relationshipTier)) + "\"";
+        json += ",\"social_tone\":\"" +
+            std::string(Detail::SocialToneLabel(context)) + "\"";
+        json += ",\"conversation_count\":" +
+            std::to_string(std::min<unsigned>(1000, context.conversationCount));
         json += "}";
 
         out = ModelRequest{};
