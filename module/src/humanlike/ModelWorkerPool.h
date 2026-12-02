@@ -215,9 +215,15 @@ namespace HumanLike
                 if (!cancelled)
                 {
                     ModelCompletion completion;
+                    completion.requestId = request.requestId;
                     completion.botGuid = request.botGuid;
                     completion.contextKey = request.contextKey;
+                    completion.createdAtMs = request.createdAtMs;
+                    completion.deadlineAtMs = request.deadlineAtMs;
                     completion.completedAtMs = completedAt;
+                    completion.task = request.task;
+                    completion.locale = request.locale;
+                    completion.maxResponseBytes = request.maxResponseBytes;
                     completion.status = status;
                     completion.cancellation = request.cancellation;
                     if (status == ModelProviderStatus::Success)
