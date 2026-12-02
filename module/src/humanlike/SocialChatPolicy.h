@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cstdint>
 #include <iterator>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -134,6 +135,7 @@ namespace HumanLike
 
         bool TryAcquire(std::uint64_t botGuid, std::uint64_t playerGuid, std::uint64_t nowMs)
         {
+            std::lock_guard<std::mutex> lock(_mutex);
             if (!botGuid || !playerGuid || botGuid == playerGuid || !nowMs)
                 return false;
             PairKey key{botGuid, playerGuid};
@@ -157,6 +159,7 @@ namespace HumanLike
 
         void Forget(std::uint64_t guid)
         {
+            std::lock_guard<std::mutex> lock(_mutex);
             for (auto it = _lastSubmitted.begin(); it != _lastSubmitted.end();)
             {
                 if (it->first.bot == guid || it->first.player == guid)
@@ -166,7 +169,11 @@ namespace HumanLike
             }
         }
 
-        void Clear() { _lastSubmitted.clear(); }
+        void Clear()
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            _lastSubmitted.clear();
+        }
 
     private:
         struct PairKey
@@ -187,6 +194,7 @@ namespace HumanLike
             }
         };
         const std::uint64_t _cooldownMs;
+        std::mutex _mutex;
         std::unordered_map<PairKey, std::uint64_t, PairHash> _lastSubmitted;
     };
 
