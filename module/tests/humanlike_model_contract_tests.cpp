@@ -153,6 +153,10 @@ int main()
     assert(queue.TakeNext(301, cacheTaken));
     ModelResult cacheResult = MakeResult(cacheTaken);
     cacheResult.expiresAtMs = 1200;
+    assert(cacheTaken.requestId != 0);
+    assert(cacheTaken.createdAtMs == 300);
+    assert(cacheResult.generatedAtMs == 300);
+    assert(ValidateModelResult(cacheTaken, cacheResult, 400));
     assert(queue.CachePutForContext(cacheTaken, cacheResult, 400, 500));
     queue.Complete(cacheTaken.requestId);
     ModelResult cached;
