@@ -30,6 +30,7 @@
 #include "QuestDef.h"
 #include "PlayerScript.h"
 #include "ScriptMgr.h"
+#include "StringFormat.h"
 #include "WorldScript.h"
 #include "engine/SpecStrategyRegistry.h"
 
@@ -179,7 +180,7 @@ namespace
             sScriptMgr->OnPlayerAfterChat(
                 bot, CHAT_MSG_PARTY, LANG_UNIVERSAL, message, group);
 
-            NoteEvent(*brain, Acore::StringFormat("replied to {}", human->GetName()));
+            WorldBrainInternal::NoteEvent(*brain, Acore::StringFormat("replied to {}", human->GetName()));
             HumanLike::GlobalMemoryLedger().Record(
                 context.botGuid, HumanLike::MemoryEventType::DialogueInteraction,
                 static_cast<std::uint32_t>(pending.interaction),
@@ -359,7 +360,16 @@ public:
         // The raw human message is deliberately not copied into the model request.
         // Only the locally classified intent and bounded relationship/game context
         // are submitted to the worker pool.
-        HumanLike::GlobalModelRuntime().Submit(std::move(request), nowMs);
+        if (!HumanLike::GlobalModelRuntime().Submit(std::move(request), nowMs))
+            return;
+
+        HumanLike::PendingHumanChatResponse pending;
+        pending.botGuid = selectedBot->GetGUID();
+        pending.playerGuid = player->GetGUID();
+        pending.interaction = context.interaction;
+        pending.expiresAtMs = context.nowMs + 4000;
+        HumanLike::GlobalSocialChatPendingQueue().Push(pending);
+
         HumanLike::GlobalMemoryLedger().Record(
             botGuid, HumanLike::MemoryEventType::DialogueInteraction,
             static_cast<std::uint32_t>(intent), playerGuid, 1,
@@ -370,6 +380,8 @@ public:
     {
         if (!sBotMgr->BotsEnabled() || !player)
             return;
+        HumanLike::GlobalSocialChatPendingQueue().Forget(player->GetGUID());
+        HumanLike::GlobalSocialChatRequestGate().Forget(player->GetGUID().GetCounter());
         if (BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
         {
             uint64 const botGuid = player->GetGUID().GetCounter();
@@ -397,7 +409,11 @@ public:
 
     void OnPlayerJustDied(Player* player) override
     {
-        if (!player || !BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
+        if (!player)
+            return;
+        HumanLike::GlobalSocialChatPendingQueue().Forget(player->GetGUID());
+        HumanLike::GlobalSocialChatRequestGate().Forget(player->GetGUID().GetCounter());
+        if (!BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
             return;
 
         uint64 const botGuid = player->GetGUID().GetCounter();
@@ -454,7 +470,11 @@ public:
 
     void OnPlayerMapChanged(Player* player) override
     {
-        if (!player || !BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
+        if (!player)
+            return;
+        HumanLike::GlobalSocialChatPendingQueue().Forget(player->GetGUID());
+        HumanLike::GlobalSocialChatRequestGate().Forget(player->GetGUID().GetCounter());
+        if (!BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
             return;
 
         // A result based on the previous map/context must never be applied after a transfer.
