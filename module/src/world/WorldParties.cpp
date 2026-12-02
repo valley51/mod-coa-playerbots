@@ -3,6 +3,7 @@
 #include "humanlike/MemoryLedger.h"
 #include "humanlike/ModelRuntime.h"
 #include "humanlike/SocialDialogueRequest.h"
+#include "humanlike/SocialDialogueConsumer.h"
 #include "BotAI.h"
 #include "CellImpl.h"
 #include "DatabaseEnv.h"
@@ -245,12 +246,15 @@ namespace
         return true;
     }
 
-    void QueuePartyDialogue(Player* bot, BrainState const& brain, Player* other)
+    bool BuildPartyDialogueContext(
+        Player* bot, BrainState const& brain, Player* other,
+        HumanLike::SocialDialogueContext& context)
     {
-        if (!bot || !other)
-            return;
+        if (!bot || !other || !bot->IsInWorld() || !other->IsInWorld() ||
+            !bot->GetMap() || bot->GetMap() != other->GetMap() ||
+            bot->IsInCombat() || other->IsInCombat())
+            return false;
 
-        HumanLike::SocialDialogueContext context;
         context.botGuid = bot->GetGUID().GetCounter();
         context.counterpartyGuid = other->GetGUID().GetCounter();
         context.nowMs = HumanLike::ModelWorkerPool::NowMs();
@@ -273,13 +277,50 @@ namespace
             context.relationshipConflict = static_cast<std::uint16_t>(
                 std::clamp(relationship.scores.conflict, 0, 100));
         }
+        return true;
+    }
+
+    void QueuePartyDialogue(Player* bot, BrainState const& brain, Player* other)
+    {
+        HumanLike::SocialDialogueContext context;
+        if (!BuildPartyDialogueContext(bot, brain, other, context))
+            return;
 
         HumanLike::ModelRequest request;
         if (HumanLike::BuildSocialDialogueRequest(context, request))
             HumanLike::GlobalModelRuntime().Submit(
                 std::move(request), context.nowMs);
     }
-}
+
+    void ConsumePartyDialogue(Player* bot, Player* other)
+    {
+        if (!bot || !other)
+            return;
+        BrainState* brain = FindState(bot->GetGUID());
+        if (!brain)
+            return;
+
+        HumanLike::SocialDialogueContext context;
+        if (!BuildPartyDialogueContext(bot, *brain, other, context))
+            return;
+
+        HumanLike::ModelResult result;
+        if (!HumanLike::GlobalSocialDialogueConsumer().TryConsume(
+            HumanLike::GlobalModelAdvisoryInbox(), context, result))
+            return;
+
+        // I-stage consumes only validated, current-context advisory text. Actual
+        // PARTY chat dispatch is deliberately held until the target core's chat API
+        // and recipient-session semantics are compiled against the exact CoA revision.
+        NoteEvent(*brain, Acore::StringFormat("social dialogue ready with {}",
+            other->GetName()));
+        LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()),
+            "Bot '{}' has a validated social dialogue candidate for '{}': {}",
+            bot->GetName(), other->GetName(), result.text);
+        HumanLike::GlobalMemoryLedger().Record(
+            context.botGuid, HumanLike::MemoryEventType::DialogueInteraction,
+            0, context.counterpartyGuid, 1, HumanLike::MemoryImportance::Normal);
+    }}
 
 namespace WorldParties
 {
@@ -502,6 +543,33 @@ namespace WorldParties
             ids.push_back(id);
         for (uint32 id : ids)
             CheckParty(id, now);
+
+        if (!HumanLike::GlobalModelRuntime().IsEnabled())
+            return;
+
+        // Resolve current Player/Group objects afresh on the world thread. A stale
+        // result is never consumed after logout, map transfer, combat entry or party end.
+        for (auto const& [id, party] : _parties)
+        {
+            Group* group = GroupOf(party);
+            Player* leader = ObjectAccessor::FindPlayer(party.leader);
+            if (!group || !leader || !leader->IsInWorld() ||
+                leader->GetGroup() != group || !leader->IsAlive() ||
+                leader->IsInCombat())
+                continue;
+
+            for (ObjectGuid const& memberGuid : party.members)
+            {
+                Player* member = ObjectAccessor::FindPlayer(memberGuid);
+                if (!member || !member->IsInWorld() || !member->IsAlive() ||
+                    member->GetGroup() != group || member->GetMap() != leader->GetMap() ||
+                    member->IsInCombat())
+                    continue;
+
+                ConsumePartyDialogue(leader, member);
+                ConsumePartyDialogue(member, leader);
+            }
+        }
     }
 
     void Forget(ObjectGuid bot)
