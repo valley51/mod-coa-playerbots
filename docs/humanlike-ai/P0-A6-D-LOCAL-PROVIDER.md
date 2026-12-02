@@ -95,3 +95,15 @@ No production call to `ModelRuntime::Start` exists yet. This is intentional at t
 - The existing result validator rejects control characters and markup before delivery; the dispatch also enforces non-empty text and a 240-byte limit.
 - The consumer's per-directed-pair cooldown remains 30 seconds. No model/network I/O occurs during dispatch.
 - This is a source-level API match, not yet a full CoA module compile or live-client verification. Temporary parties currently contain companion bots only; a human player will not see those party messages unless later grouped into a supported player-facing group flow.
+
+## P0-A6-K1–K5 — human-player party chat response path
+
+- Verified and registered the CoA `PLAYERHOOK_ON_AFTER_GROUP_CHAT` PlayerScript hook. The callback accepts only `CHAT_MSG_PARTY` / `CHAT_MSG_PARTY_LEADER` from a non-bot player.
+- The map/session-side hook performs only bounded local intent classification (greeting, question, thanks, help request), coarse Chinese/English script detection, and enqueue of a GUID/enum-only DTO. It does not retain Player/Group pointers, store the raw message, log the raw message, or send raw chat text to the model.
+- Bot selection and request submission occur later on the world thread: re-resolve the human and current group, select at most one alive/out-of-combat companion bot in the same subgroup with sociability >= 20 (highest sociability wins; GUID breaks ties), load relationship scores, and submit a privacy-minimized dialogue request.
+- A 1,024-entry thread-safe pending queue bridges the chat hook to the world thread; processing is capped at 16 items per world tick. Pending events expire; player logout/death/map transfer clears related entries. The request gate applies a 3-second incoming-human event cooldown and a 30-second bot/player pair cooldown.
+- The world-thread consumer re-resolves both players and the current group/subgroup, rejects combat/dead/offline/map-changed contexts, consumes only the matching current-context model result, runs `OnPlayerCanUseChat`, then broadcasts a `CHAT_MSG_PARTY` packet to the sender's subgroup and invokes `OnPlayerAfterChat`.
+- The detected locale is carried through the queue and model request (coarse UTF-8 CJK detection -> zh-CN, otherwise en-US). The actual raw message remains local and is not used as model input; current replies are therefore intent/context-aware, not exact semantic answers to arbitrary free-form questions.
+- Human-facing replies require three independent conditions: bots enabled, `CoaBots.HumanLike.Model.Enable=1`, and `CoaBots.HumanLike.SocialChat.Enable=1`. The new social-chat flag defaults to `0`.
+- Added standalone tests for local intent classification, word-boundary false positives, help intent mapping, locale detection, incoming/pair cooldowns, pending DTO lifecycle and GUID-free queue behavior.
+- The standalone CI validates pure policy/queue components. It does not compile the full `BotWorldScript.cpp` integration against the exact target CoA core, nor does it run a live player/bot party chat test. Full core/module build and live verification remain mandatory before enabling the feature.
