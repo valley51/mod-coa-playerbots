@@ -111,26 +111,127 @@ namespace
             if (pending.expiresAtMs <= nowMs)
                 continue;
 
-            Player* bot = ObjectAccessor::FindPlayer(pending.botGuid);
             Player* human = ObjectAccessor::FindPlayer(pending.playerGuid);
-            if (!bot || !human || !bot->IsInWorld() || !human->IsInWorld() ||
-                !bot->IsAlive() || !human->IsAlive() ||
-                bot->IsInCombat() || human->IsInCombat() ||
-                !bot->GetSession() || !human->GetSession() ||
-                !BotMgr::IsBotAccountId(bot->GetSession()->GetAccountId()) ||
+            if (!human || !human->IsInWorld() || !human->IsAlive() ||
+                human->IsInCombat() || !human->GetSession() ||
                 BotMgr::IsBotAccountId(human->GetSession()->GetAccountId()) ||
-                !bot->GetGroup() || bot->GetGroup() != human->GetGroup() ||
-                bot->GetMap() != human->GetMap() ||
-                bot->GetGroup()->GetMemberGroup(bot->GetGUID()) !=
-                    bot->GetGroup()->GetMemberGroup(human->GetGUID()))
+                !human->GetGroup())
+            {
+                HumanLike::GlobalSocialChatPendingQueue().Forget(pending.playerGuid);
+                HumanLike::GlobalSocialChatRequestGate().Forget(pending.playerGuid.GetCounter());
+                continue;
+            }
+
+            Group* group = human->GetGroup();
+            Player* bot = nullptr;
+            WorldBrainInternal::BrainState* brain = nullptr;
+
+            if (!pending.requestSubmitted)
+            {
+                std::uint8_t selectedSociability = 0;
+                for (GroupReference* itr = group->GetFirstMember(); itr; itr = itr->next())
+                {
+                    Player* candidate = itr->GetSource();
+                    if (!candidate || candidate == human || !candidate->IsInWorld() ||
+                        !candidate->IsAlive() || candidate->IsInCombat() ||
+                        candidate->GetMap() != human->GetMap() ||
+                        group->GetMemberGroup(candidate->GetGUID()) !=
+                            group->GetMemberGroup(human->GetGUID()) ||
+                        !candidate->GetSession() ||
+                        !BotMgr::IsBotAccountId(candidate->GetSession()->GetAccountId()))
+                        continue;
+
+                    WorldBrainInternal::BrainState* candidateBrain =
+                        WorldBrainInternal::FindState(candidate->GetGUID());
+                    if (!candidateBrain)
+                        continue;
+                    std::uint8_t const sociability = static_cast<std::uint8_t>(
+                        std::min<unsigned>(100, candidateBrain->persona.sociability));
+                    if (!HumanLike::ShouldBotRespondToHumanChat(
+                        HumanLike::HumanChatIntent::Question, sociability))
+                    {
+                        // Thanks/greeting/help intent is already captured in pending;
+                        // the common eligibility threshold is the same for each intent.
+                        if (sociability < 20)
+                            continue;
+                    }
+
+                    if (!bot || sociability > selectedSociability ||
+                        (sociability == selectedSociability &&
+                            candidate->GetGUID() < bot->GetGUID()))
+                    {
+                        bot = candidate;
+                        brain = candidateBrain;
+                        selectedSociability = sociability;
+                    }
+                }
+
+                if (!bot || !brain)
+                {
+                    HumanLike::GlobalSocialChatPendingQueue().Requeue(pending);
+                    continue;
+                }
+
+                std::uint64_t const botGuid = bot->GetGUID().GetCounter();
+                std::uint64_t const playerGuid = human->GetGUID().GetCounter();
+                if (!HumanLike::GlobalSocialChatRequestGate().TryAcquire(
+                    botGuid, playerGuid, nowMs))
+                    continue;
+
+                HumanLike::SocialDialogueContext context;
+                context.botGuid = botGuid;
+                context.counterpartyGuid = playerGuid;
+                context.nowMs = nowMs;
+                context.mapId = bot->GetMapId();
+                context.zoneId = bot->GetZoneId();
+                context.botLevel = bot->GetLevel();
+                context.sociability = selectedSociability;
+                context.interaction = pending.interaction;
+                context.counterparty = HumanLike::SocialCounterpartyKind::RealPlayer;
+                context.locale = HumanLike::ModelLocale::EnUS;
+
+                HumanLike::RelationshipRecord relationship;
+                if (HumanLike::GlobalMemoryLedger().Relationship(
+                    botGuid, playerGuid, relationship))
+                {
+                    context.relationshipAffinity = static_cast<std::uint16_t>(
+                        std::clamp(relationship.scores.affinity, 0, 100));
+                    context.relationshipTrust = static_cast<std::uint16_t>(
+                        std::clamp(relationship.scores.trust, 0, 100));
+                    context.relationshipConflict = static_cast<std::uint16_t>(
+                        std::clamp(relationship.scores.conflict, 0, 100));
+                }
+
+                HumanLike::ModelRequest request;
+                if (!HumanLike::BuildSocialDialogueRequest(context, request))
+                    continue;
+                HumanLike::ModelEnqueueResult const enqueueResult =
+                    HumanLike::GlobalModelRuntime().Submit(std::move(request), nowMs);
+                if (enqueueResult != HumanLike::ModelEnqueueResult::Queued &&
+                    enqueueResult != HumanLike::ModelEnqueueResult::Coalesced)
+                    continue;
+
+                pending.botGuid = bot->GetGUID();
+                pending.requestSubmitted = true;
+                pending.expiresAtMs = context.nowMs + 4000;
+                HumanLike::GlobalSocialChatPendingQueue().Requeue(pending);
+                continue;
+            }
+
+            bot = ObjectAccessor::FindPlayer(pending.botGuid);
+            if (!bot || !bot->IsInWorld() || !bot->IsAlive() ||
+                bot->IsInCombat() || !bot->GetSession() ||
+                !BotMgr::IsBotAccountId(bot->GetSession()->GetAccountId()) ||
+                bot->GetGroup() != group || bot->GetMap() != human->GetMap() ||
+                group->GetMemberGroup(bot->GetGUID()) !=
+                    group->GetMemberGroup(human->GetGUID()))
             {
                 HumanLike::GlobalSocialChatPendingQueue().Forget(pending.botGuid);
                 HumanLike::GlobalSocialChatPendingQueue().Forget(pending.playerGuid);
                 continue;
             }
 
-            WorldBrainInternal::BrainState* brain =
-                WorldBrainInternal::FindState(bot->GetGUID());
+            brain = WorldBrainInternal::FindState(bot->GetGUID());
             if (!brain)
                 continue;
 
@@ -167,9 +268,8 @@ namespace
                 continue;
             }
 
-            Group* group = bot->GetGroup();
             std::string message = result.text;
-            if (!group || !sScriptMgr->OnPlayerCanUseChat(
+            if (!sScriptMgr->OnPlayerCanUseChat(
                 bot, CHAT_MSG_PARTY, LANG_UNIVERSAL, message, group) ||
                 message.empty() || message.size() > 240)
                 continue;
@@ -190,7 +290,6 @@ namespace
         }
     }
 }
-
 class coa_playerbots_worldscript : public WorldScript
 {
 public:
