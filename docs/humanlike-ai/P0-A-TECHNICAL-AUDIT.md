@@ -90,7 +90,7 @@ P0-A6 defines the provider-neutral, text-only model contract, bounded request qu
 - PlayerScript cancels bot requests on logout, death and map transfer.
 - Shutdown stops/joins workers before clearing the mailbox.
 - Completion metadata is revalidated on the world thread; callbacks execute outside mailbox locks and exceptions are contained.
-- GitHub Actions run `46795641855` passed runtime dispatch, fixed-worker 1,000-request simulation, all HumanLike suites, MemoryLedger stub integration, world logic and Python report tests.
+- GitHub Actions run `46796211795` passed runtime dispatch, fixed-worker 1,000-request simulation, all HumanLike suites, MemoryLedger stub integration, world logic and Python report tests.
 
 No provider adapter or completion consumer is registered by the module yet. The global runtime remains disabled by default, starts no threads and leaves curated dialogue unchanged. This is lifecycle/mailbox integration, not live model-powered gameplay. The synthetic 1,000-request test is not a live 1,000-bot server benchmark. Full CoA module build, provider adapters, actual dialogue consumer, server startup/shutdown and staged live load tests remain outstanding. See `P0-A6-C-WORLD-RUNTIME-BRIDGE.md`.
 
