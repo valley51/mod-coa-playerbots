@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <chrono>
 #include <string>
 #include <utility>
 
@@ -61,8 +62,9 @@ namespace HumanLike
                 ContainsSensitiveField(request.contextJson))
                 return ModelProviderStatus::InvalidRequest;
 
-            std::uint64_t const remaining = request.deadlineAtMs > request.createdAtMs
-                ? request.deadlineAtMs - request.createdAtMs : 0;
+            std::uint64_t const nowMs = NowMs();
+            std::uint64_t const remaining = request.deadlineAtMs > nowMs
+                ? request.deadlineAtMs - nowMs : 0;
             std::uint32_t const timeout = static_cast<std::uint32_t>(
                 std::min<std::uint64_t>(_config.timeoutMs, remaining));
             if (!timeout)
@@ -97,11 +99,11 @@ namespace HumanLike
             result.requestId = request.requestId;
             result.task = request.task;
             result.locale = request.locale;
-            result.generatedAtMs = request.createdAtMs;
+            result.generatedAtMs = NowMs();
             result.expiresAtMs = request.deadlineAtMs;
             result.confidence = 50;
             result.text = std::move(text);
-            if (!ValidateModelResult(request, result, request.createdAtMs))
+            if (!ValidateModelResult(request, result, NowMs()))
             {
                 result = {};
                 return ModelProviderStatus::InvalidRequest;
@@ -112,6 +114,13 @@ namespace HumanLike
         char const* Name() const override { return "local-ollama"; }
 
     private:
+        static std::uint64_t NowMs()
+        {
+            return static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count());
+        }
+
         bool IsSafeConfig() const
         {
             if (_config.endpoint.rfind("http://127.0.0.1:", 0) != 0 &&
