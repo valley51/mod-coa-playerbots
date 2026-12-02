@@ -332,33 +332,84 @@ namespace HumanLike
             std::size_t const headerEnd = raw.find("\r\n\r\n");
             if (headerEnd == std::string::npos)
                 return LocalHttpStatus::InternalError;
-            std::size_t const lineEnd = raw.find("\r\n");
-            if (lineEnd == std::string::npos || raw.substr(0, lineEnd).find(" 2") == std::string::npos)
-                return LocalHttpStatus::Unavailable;
-            std::string headers = raw.substr(0, headerEnd);
-            if (headers.find("Transfer-Encoding: chunked") != std::string::npos ||
-                headers.find("transfer-encoding: chunked") != std::string::npos)
-                return LocalHttpStatus::InternalError; // Ollama stream:false uses Content-Length.
-            responseBody = raw.substr(headerEnd + 4);
-            if (responseBody.empty() || responseBody.size() > MAX_RESPONSE_BYTES)
+
+            std::size_t const statusLineEnd = raw.find("\r\n");
+            if (statusLineEnd == std::string::npos)
                 return LocalHttpStatus::InternalError;
-            std::size_t const lengthHeader = headers.find("Content-Length:");
-            if (lengthHeader == std::string::npos)
+            std::string const statusLine = raw.substr(0, statusLineEnd);
+            std::size_t const firstSpace = statusLine.find(' ');
+            if (firstSpace == std::string::npos)
                 return LocalHttpStatus::InternalError;
-            std::size_t const valueStart = lengthHeader + sizeof("Content-Length:") - 1;
-            std::size_t const valueEnd = headers.find("\r\n", valueStart);
-            std::string const lengthText = headers.substr(valueStart,
-                valueEnd == std::string::npos ? std::string::npos : valueEnd - valueStart);
-            std::size_t expectedLength = 0;
+            std::size_t codeStart = statusLine.find_first_not_of(' ', firstSpace);
+            if (codeStart == std::string::npos)
+                return LocalHttpStatus::InternalError;
+            std::size_t codeEnd = statusLine.find(' ', codeStart);
+            std::string const codeText = statusLine.substr(
+                codeStart, codeEnd == std::string::npos ? std::string::npos : codeEnd - codeStart);
+            unsigned long statusCode = 0;
             try
             {
-                expectedLength = static_cast<std::size_t>(std::stoul(lengthText));
+                std::size_t parsed = 0;
+                statusCode = std::stoul(codeText, &parsed);
+                if (parsed != codeText.size())
+                    return LocalHttpStatus::InternalError;
             }
             catch (...)
             {
                 return LocalHttpStatus::InternalError;
             }
-            if (!expectedLength || expectedLength > MAX_RESPONSE_BYTES ||
+            if (statusCode < 200 || statusCode >= 300)
+                return LocalHttpStatus::Unavailable;
+
+            bool hasContentLength = false;
+            std::size_t expectedLength = 0;
+            std::size_t headerStart = statusLineEnd + 2;
+            while (headerStart < headerEnd)
+            {
+                std::size_t const headerLineEnd = raw.find("\r\n", headerStart);
+                std::size_t const lineEnd = headerLineEnd == std::string::npos ||
+                    headerLineEnd > headerEnd ? headerEnd : headerLineEnd;
+                std::size_t const colon = raw.find(':', headerStart);
+                if (colon == std::string::npos || colon >= lineEnd)
+                    return LocalHttpStatus::InternalError;
+
+                std::string name = raw.substr(headerStart, colon - headerStart);
+                std::string value = raw.substr(colon + 1, lineEnd - colon - 1);
+                for (char& ch : name)
+                    ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                std::size_t valueBegin = value.find_first_not_of(" \t");
+                if (valueBegin == std::string::npos)
+                    value.clear();
+                else
+                    value.erase(0, valueBegin);
+                while (!value.empty() && (value.back() == ' ' || value.back() == '\t'))
+                    value.pop_back();
+
+                if (name == "transfer-encoding")
+                    return LocalHttpStatus::InternalError; // stream:false requires a bounded Content-Length body.
+                if (name == "content-length")
+                {
+                    if (hasContentLength)
+                        return LocalHttpStatus::InternalError;
+                    hasContentLength = true;
+                    try
+                    {
+                        std::size_t parsed = 0;
+                        unsigned long const length = std::stoul(value, &parsed);
+                        if (parsed != value.size())
+                            return LocalHttpStatus::InternalError;
+                        expectedLength = static_cast<std::size_t>(length);
+                    }
+                    catch (...)
+                    {
+                        return LocalHttpStatus::InternalError;
+                    }
+                }
+                headerStart = lineEnd + 2;
+            }
+
+            responseBody = raw.substr(headerEnd + 4);
+            if (!hasContentLength || !expectedLength || expectedLength > MAX_RESPONSE_BYTES ||
                 responseBody.size() != expectedLength)
                 return LocalHttpStatus::InternalError;
             return LocalHttpStatus::Success;
