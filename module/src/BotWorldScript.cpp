@@ -319,8 +319,47 @@ public:
         sBotMgr->Update(diff);
         HumanLike::GlobalModelRuntime().Update(HumanLike::ModelWorkerPool::NowMs(), 32);
         ProcessPendingHumanChatResponses();
+        UpdateHumanLikeModelDiagnostics(diff);
         HumanLike::GlobalMemoryLedger().Update(diff);
     }
+
+private:
+    void UpdateHumanLikeModelDiagnostics(uint32 diff)
+    {
+        if (!HumanLike::GlobalModelRuntime().IsEnabled())
+        {
+            _modelDiagnosticsElapsedMs = 0;
+            return;
+        }
+
+        constexpr uint32 DIAGNOSTICS_INTERVAL_MS = 60000;
+        _modelDiagnosticsElapsedMs = std::min<uint32>(
+            DIAGNOSTICS_INTERVAL_MS,
+            _modelDiagnosticsElapsedMs + std::min<uint32>(diff, DIAGNOSTICS_INTERVAL_MS));
+        if (_modelDiagnosticsElapsedMs < DIAGNOSTICS_INTERVAL_MS)
+            return;
+        _modelDiagnosticsElapsedMs = 0;
+
+        HumanLike::ModelRuntimeMetrics const metrics =
+            HumanLike::GlobalModelRuntime().Metrics();
+        LOG_INFO("module.coa-playerbots",
+            "HumanLike model metrics: workers={}/{} active={}, queue_depth={}, "
+            "queued={}, coalesced={}, cache_hits={}, completed={}, success={}, "
+            "failures={}, invalid={}, cancelled={}, mailbox_depth={}, "
+            "mailbox_dropped={}, delivered={}, invalidated={}, handler_exceptions={}",
+            metrics.workers.activeWorkers, metrics.workers.workerCount,
+            metrics.workers.running, metrics.queue.depth, metrics.queue.queued,
+            metrics.queue.coalesced, metrics.queue.cacheHits,
+            metrics.workers.completed, metrics.workers.providerSuccess,
+            metrics.workers.providerFailures, metrics.workers.invalidResults,
+            metrics.workers.cancelled, metrics.mailbox.depth,
+            metrics.workers.mailboxDrops, metrics.delivered,
+            metrics.invalidated, metrics.handlerExceptions);
+    }
+
+    uint32 _modelDiagnosticsElapsedMs = 0;
+
+public:
 
     // Called by the world server's main function as soon as the world loop has ended, while the databases are still
     // open and the maps still exist: the one moment every companion can be saved and taken out of the world. (The
