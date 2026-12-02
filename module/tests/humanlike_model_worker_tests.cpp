@@ -136,9 +136,11 @@ int main()
     stale.status = ModelProviderStatus::Success;
     stale.result.expiresAtMs = 10000;
     assert(staleMailbox.TryPost(stale));
-    stale.cancellation.Cancel();
-    // A copy in the mailbox shares the same cancellation token.
-    ModelCompletion cancelled = stale;
+    ModelCompletion cancelled;
+    cancelled.botGuid = 78;
+    cancelled.status = ModelProviderStatus::Success;
+    cancelled.result.expiresAtMs = 10000;
+    cancelled.cancellation.Cancel();
     assert(staleMailbox.TryPost(cancelled));
     std::vector<ModelCompletion> staleDrain;
     assert(staleMailbox.Drain(4, 100, staleDrain) == 1);
