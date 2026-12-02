@@ -91,8 +91,11 @@ namespace
             {
                 // This is a bounded text-only inbox. No Player/Map pointers are
                 // captured, and no game state is mutated by model output.
-                HumanLike::GlobalModelAdvisoryInbox().Store(
+                bool const stored = HumanLike::GlobalModelAdvisoryInbox().Store(
                     completion, HumanLike::ModelWorkerPool::NowMs());
+                if (!stored && completion.status == HumanLike::ModelProviderStatus::Success)
+                    LOG_WARN("module.coa-playerbots",
+                        "HumanLike model completion was not retained by the advisory inbox.");
             });
 
         if (!started)
@@ -357,11 +360,15 @@ private:
 
         HumanLike::ModelRuntimeMetrics const metrics =
             HumanLike::GlobalModelRuntime().Metrics();
+        HumanLike::ModelAdvisoryInboxMetrics const inboxMetrics =
+            HumanLike::GlobalModelAdvisoryInbox().Metrics();
         LOG_INFO("module.coa-playerbots",
             "HumanLike model metrics: workers={}/{} active={}, queue_depth={}, "
             "queued={}, coalesced={}, cache_hits={}, completed={}, success={}, "
-            "failures={}, invalid={}, cancelled={}, mailbox_depth={}, "
-            "mailbox_dropped={}, delivered={}, invalidated={}, handler_exceptions={}",
+            "failures={}, invalid={}, cancelled={}, result_mailbox_depth={}, "
+            "result_mailbox_dropped={}, delivered={}, invalidated={}, handler_exceptions={}, "
+            "advisory_depth={}, advisory_stored={}, advisory_consumed={}, "
+            "advisory_replaced={}, advisory_dropped_full={}, advisory_expired={}, advisory_rejected={}",
             metrics.workers.activeWorkers, metrics.workers.workerCount,
             metrics.workers.running, metrics.queue.depth, metrics.queue.queued,
             metrics.queue.coalesced, metrics.queue.cacheHits,
@@ -369,7 +376,10 @@ private:
             metrics.workers.providerFailures, metrics.workers.invalidResults,
             metrics.workers.cancelled, metrics.mailbox.depth,
             metrics.workers.mailboxDrops, metrics.delivered,
-            metrics.invalidated, metrics.handlerExceptions);
+            metrics.invalidated, metrics.handlerExceptions,
+            inboxMetrics.depth, inboxMetrics.stored, inboxMetrics.consumed,
+            inboxMetrics.replaced, inboxMetrics.droppedFull,
+            inboxMetrics.droppedExpired, inboxMetrics.rejected);
     }
 
     uint32 _modelDiagnosticsElapsedMs = 0;
