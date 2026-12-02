@@ -339,7 +339,7 @@ Implemented the fixed worker execution primitives, still disabled and not wired 
 
 Provider adapters must enforce deadlines and cooperative cancellation; C++ cannot safely kill a thread blocked inside a third-party SDK. No provider SDK, local model process, API key, runtime worker startup or WorldScript mailbox drain is enabled. See `docs/humanlike-ai/P0-A6-B-MODEL-WORKERS.md`.
 
-The synthetic 1,000-request test is not a live 1,000-bot server benchmark. Existing repository scope docs still say handful of companions and need reconciliation with the user's newer 1,000+ requirement before claiming production scale support.
+GitHub Actions run `46793649730` passed the fixed-worker 1,000-request test, all HumanLike suites, MemoryLedger stub integration, world logic and Python report tests. The synthetic 1,000-request test is not a live 1,000-bot server benchmark. Existing repository scope docs still say handful of companions and need reconciliation with the user's newer 1,000+ requirement before claiming production scale support.
 
 ## P0-A7 — Relationship persistence, rollout and migration
 
