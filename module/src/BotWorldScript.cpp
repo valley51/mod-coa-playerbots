@@ -239,7 +239,8 @@ namespace
                 pending.requestSubmitted = true;
                 // Keep the waiter alive through the exact model request deadline,
                 // plus a small world-thread delivery grace period.
-                pending.expiresAtMs = requestDeadlineMs + 1000;
+                pending.expiresAtMs = requestDeadlineMs > UINT64_MAX - 1000
+                    ? UINT64_MAX : requestDeadlineMs + 1000;
                 HumanLike::GlobalSocialChatPendingQueue().Requeue(pending);
                 continue;
             }
