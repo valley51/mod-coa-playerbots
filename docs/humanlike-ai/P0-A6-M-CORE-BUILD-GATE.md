@@ -10,7 +10,7 @@ against the target CoA core.
 The core checkout inspected for this gate was
 `Conquest-of-AzerothCore/azerothcore-wotlk-coa`, `main`, commit
 `538faa963fa7cc1b1bfd468cbf15bcbd191e77a4`. This is a public reference
-snapshot, not proof that it matches the user's private/local Windows build
+snapshot, not proof that it matches the user's local macOS development
 checkout.
 
 ## Core API audit
@@ -69,20 +69,50 @@ python tools/check_coa_core_prereqs.py --core-root <core-checkout>
 This checks the required core API surface and the recursive module mirror.
 It must pass before attempting the full build.
 
-## Required local build gate
+## Required macOS build gate
 
-On the Windows CoA development checkout:
+macOS is the primary development environment. Windows is retained only as
+a cross-platform CI target; no Windows development machine is required.
 
-1. Reconcile the missing core APIs listed above; do not overwrite unrelated
-   working-tree changes.
-2. Run the recursive module mirror.
-3. Apply the Ascension bridge patch if the local checkout lacks it.
-4. Run the full preflight and keep its output with the build log.
-5. Re-run CMake configure after new module source files are mirrored.
-6. From the configured Visual Studio x64 environment, run
-   `ninja worldserver`.
-7. Record the exact CoA core HEAD, core working-tree diff, compiler version,
-   CMake cache options, and first failing compiler/linker diagnostic.
+Install Apple command-line tools and build dependencies:
+
+```bash
+xcode-select --install
+brew install cmake ninja pkg-config openssl readline
+```
+
+From the CoA core checkout, with the module repository adjacent at
+`../mod-coa-playerbots`:
+
+1. Record `git rev-parse HEAD` and `git status --short` in the core checkout.
+2. Reconcile missing core APIs against the exact local checkout; do not
+   overwrite unrelated working-tree changes.
+3. Run the recursive mirror:
+   `python3 ../mod-coa-playerbots/tools/mirror_coa_module.py --core-root .`
+4. Run the preflight:
+   `python3 ../mod-coa-playerbots/tools/check_coa_core_prereqs.py --core-root .`
+5. Re-run CMake configure after adding any new module source file.
+6. Configure using Apple Clang and Ninja:
+
+```bash
+cmake -S . -B build -G Ninja \
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DCMAKE_C_COMPILER=clang \
+  -DCMAKE_CXX_COMPILER=clang++
+```
+
+7. Build the server:
+
+```bash
+cmake --build build --target worldserver --parallel 8
+```
+
+8. Record `clang++ --version`, CMake cache options, exact core HEAD,
+   core working-tree diff, and the first compiler/linker diagnostic.
+
+The expected binary is `build/bin/worldserver`. On Apple Silicon, use native
+arm64 dependencies consistently; use a separate build directory if an
+x86_64 compatibility build is intentionally required.
 
 No inference is made here about live server behavior, Ollama connectivity,
 or 1,000+ Bot capacity. Those are later staged gates after a clean full build.
@@ -117,12 +147,12 @@ remain mock-server tests, not a claim of real Ollama model inference.
 
 ### Local model smoke-test utility
 
-After installing Ollama and pulling the configured model on the Windows host,
+After installing Ollama and pulling the configured model on the macOS development host,
 run a synthetic-only smoke test from the module repository:
 
-```powershell
+```bash
 ollama pull llama3.2:3b
-python tools/smoke_test_ollama.py --endpoint http://127.0.0.1:11434/api/generate --model llama3.2:3b
+python3 tools/smoke_test_ollama.py --endpoint http://127.0.0.1:11434/api/generate --model llama3.2:3b
 ```
 
 To test another local model, change `--model` and use the same tag in
