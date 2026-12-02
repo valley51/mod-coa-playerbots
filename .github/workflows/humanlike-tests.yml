@@ -34,7 +34,8 @@ jobs:
             humanlike_behavior_policy_tests \
             humanlike_scheduler_tests \
             humanlike_adaptive_budget_tests \
-            humanlike_memory_queue_tests
+            humanlike_memory_queue_tests \
+            humanlike_relationship_tests
           do
             echo "== $test =="
             g++ -std=c++20 -O2 -Wall -Wextra -Werror \
