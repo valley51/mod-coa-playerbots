@@ -136,6 +136,18 @@ namespace HumanLike
                 return LocalHttpStatus::Unavailable;
             }
 
+            // The provider must never follow a redirect, even if a loopback
+            // service returns a Location pointing at a non-loopback host.
+            DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+            if (!WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY,
+                &redirectPolicy, sizeof(redirectPolicy)))
+            {
+                WinHttpCloseHandle(request);
+                WinHttpCloseHandle(connection);
+                WinHttpCloseHandle(session);
+                return LocalHttpStatus::Unavailable;
+            }
+
             LocalHttpStatus result = LocalHttpStatus::InternalError;
             if (cancellation.IsCancelled())
                 result = LocalHttpStatus::Cancelled;
