@@ -47,6 +47,10 @@ int main()
     assert(gate.TryAcquireIncoming(900, 4000));
     gate.Forget(900);
     assert(gate.TryAcquireIncoming(900, 5000));
+    assert(gate.TryAcquireGroupEvent(77, 1000));
+    assert(!gate.TryAcquireGroupEvent(77, 2000));
+    assert(gate.TryAcquireGroupEvent(77, 6000));
+    assert(gate.TryAcquireGroupEvent(78, 2000));
 
     std::cout << "HumanLike social chat policy tests passed\n";
 }
