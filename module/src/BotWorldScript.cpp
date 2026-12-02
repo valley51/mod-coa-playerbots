@@ -182,7 +182,7 @@ namespace
                 context.sociability = selectedSociability;
                 context.interaction = pending.interaction;
                 context.counterparty = HumanLike::SocialCounterpartyKind::RealPlayer;
-                context.locale = HumanLike::ModelLocale::EnUS;
+                context.locale = pending.locale;
 
                 HumanLike::RelationshipRecord relationship;
                 if (HumanLike::GlobalMemoryLedger().Relationship(
