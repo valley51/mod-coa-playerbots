@@ -32,5 +32,6 @@ Windows uses WinHTTP with `WINHTTP_ACCESS_TYPE_NO_PROXY`; Linux uses non-blockin
 
 1. Windows MSVC CI must pass.
 2. Add a local mock HTTP-server integration test for request/response exchange, HTTP error status, timeout and malformed/truncated bodies.
-3. Run a real Ollama smoke test on a developer machine with the model service installed.
-4. Full CoA build and staged live load tests remain separate production gates.
+3. POSIX mock-server integration currently asserts the 150ms timeout result. Windows integration verifies delayed responses but does not yet assert a strict receive-timeout result; WinHTTP timeout behavior needs a dedicated deterministic Windows test.
+4. Run a real Ollama smoke test on a developer machine with the model service installed.
+5. Full CoA build and staged live load tests remain separate production gates.
