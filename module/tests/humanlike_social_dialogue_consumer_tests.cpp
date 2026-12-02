@@ -26,7 +26,7 @@ namespace
         completion.result.requestId = completion.requestId;
         completion.result.task = request.task;
         completion.result.locale = request.locale;
-        completion.result.generatedAtMs = nowMs;
+        completion.result.generatedAtMs = request.createdAtMs;
         completion.result.expiresAtMs = request.deadlineAtMs;
         completion.result.confidence = 80;
         completion.result.text = "Good to have you on the team.";
