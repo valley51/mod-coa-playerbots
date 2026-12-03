@@ -128,7 +128,12 @@ namespace
             return;
 
         std::uint64_t const nowMs = HumanLike::ModelWorkerPool::NowMs();
-        for (std::size_t processed = 0; processed < 16; ++processed)
+        // Process only events that were already queued at tick entry. Items
+        // requeued while waiting for a model result must not be popped repeatedly
+        // in the same World update.
+        std::size_t const pendingAtStart = std::min<std::size_t>(
+            16, HumanLike::GlobalSocialChatPendingQueue().Size());
+        for (std::size_t processed = 0; processed < pendingAtStart; ++processed)
         {
             HumanLike::PendingHumanChatResponse pending;
             if (!HumanLike::GlobalSocialChatPendingQueue().Pop(pending))
@@ -143,7 +148,7 @@ namespace
                 !human->GetGroup())
             {
                 HumanLike::GlobalSocialChatPendingQueue().Forget(pending.playerGuid);
-                HumanLike::GlobalSocialChatRequestGate().Forget(pending.playerGuid.GetCounter());
+                HumanLike::GlobalSocialChatRequestGate().Forget(pending.playerGuid);
                 continue;
             }
 
