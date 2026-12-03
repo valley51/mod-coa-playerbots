@@ -127,6 +127,13 @@ def main():
                         "/Fe:" + str(social_chat_queue)], cwd=directory, check=True)
         subprocess.run([str(social_chat_queue)], check=True)
 
+        tick_latency = Path(directory) / "humanlike_tick_latency_window_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_tick_latency_window_tests.cpp"),
+                        "/Fe:" + str(tick_latency)], cwd=directory, check=True)
+        subprocess.run([str(tick_latency)], check=True)
+
         local_model = Path(directory) / "humanlike_local_model_provider_tests.exe"
         subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
                         "/I" + str(module / "src"),
