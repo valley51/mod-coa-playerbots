@@ -45,9 +45,9 @@ int main(int argc, char** argv)
             return 2;
         }
     }
-    if (timeoutMs < 1000 || timeoutMs > 30000)
+    if (timeoutMs < 1000 || timeoutMs > 10000)
     {
-        std::cerr << "timeout-ms must be between 1000 and 30000\n";
+        std::cerr << "timeout-ms must be between 1000 and 10000\n";
         return 2;
     }
 
@@ -150,7 +150,12 @@ int main(int argc, char** argv)
     ModelAdvisoryInboxMetrics const inboxMetrics = inbox.Metrics();
     runtime.Shutdown();
 
-    if (!consumed || result.text.empty())
+    if (!consumed || result.text.empty() ||
+        runtimeMetrics.workers.providerSuccess != 1 ||
+        runtimeMetrics.delivered != 1 ||
+        inboxMetrics.stored != 1 || inboxMetrics.consumed != 1 ||
+        runtimeMetrics.handlerExceptions != 0 ||
+        runtimeMetrics.queue.depth != 0 || runtimeMetrics.mailbox.depth != 0)
     {
         std::cerr << "LIVE_CPP_OLLAMA_SMOKE=FAIL"
                   << " completion_seen=" << completionSeen.load()
