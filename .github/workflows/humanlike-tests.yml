@@ -147,7 +147,6 @@ jobs:
           python3 -B module/tests/test_ollama_smoke.py
           python3 -B module/tests/test_bot_world_social_chat_integration.py
           python3 -B module/tests/test_worldserver_resource_capture.py
-          python3 -B module/tests/test_worldserver_resource_capture.py
 
   windows-msvc-tests:
     runs-on: windows-latest
@@ -249,3 +248,4 @@ jobs:
           python3 -B module/tests/test_coa_build_tools.py
           python3 -B module/tests/test_ollama_smoke.py
           python3 -B module/tests/test_bot_world_social_chat_integration.py
+          python3 -B module/tests/test_worldserver_resource_capture.py
