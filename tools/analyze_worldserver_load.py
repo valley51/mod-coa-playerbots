@@ -92,6 +92,12 @@ def build_report(log_text: str, resource_summary: dict, bots: int, phase: str) -
             "tick_p99_below_100ms": latest_tick.get("p99", 10**18) < 100000,
             "handler_exceptions_zero": latest_model.get("handler_exceptions", 0) == 0,
             "provider_failures_zero": latest_model.get("failures", 0) == 0,
+            "request_queue_empty": latest_model.get("queue_depth", 0) == 0,
+            "advisory_inbox_empty": latest_model.get("advisory_depth", 0) == 0,
+            "result_mailbox_drops_zero": latest_model.get("result_mailbox_dropped", 0) == 0,
+            "advisory_drops_zero": latest_model.get("advisory_dropped_full", 0) == 0 and
+                latest_model.get("advisory_expired", 0) == 0 and
+                latest_model.get("advisory_rejected", 0) == 0,
         },
     }
 
@@ -109,7 +115,7 @@ def main() -> int:
         resources = parse_resource_csv(args.resources)
         report = build_report(log_text, resources, args.bots, args.phase)
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+        args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"LOAD_REPORT=FAIL: {exc}", file=sys.stderr)
         return 1
