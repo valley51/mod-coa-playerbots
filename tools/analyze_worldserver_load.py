@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import re
 import statistics
 import sys
@@ -46,8 +47,8 @@ def parse_resource_csv(path: Path) -> dict:
         for row in reader:
             cpu = float(row["cpu_pct"])
             rss = float(row["rss_mb"])
-            if cpu < 0 or rss < 0:
-                raise ValueError("resource CSV contains negative CPU/RSS")
+            if not math.isfinite(cpu) or not math.isfinite(rss) or cpu < 0 or rss < 0:
+                raise ValueError("resource CSV contains invalid CPU/RSS values")
             cpus.append(cpu)
             rss_values.append(rss)
     if not cpus:
