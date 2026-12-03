@@ -118,7 +118,7 @@ namespace
         // local inference is not discarded by a shorter hard-coded pending TTL.
         return std::min<std::uint32_t>(10000, std::max<std::uint32_t>(
             500, sConfigMgr->GetOption<std::uint32_t>(
-                "CoaBots.HumanLike.Model.TimeoutMs", 5000)));
+                "CoaBots.HumanLike.Model.TimeoutMs", 10000)));
     }
 
     void ProcessPendingHumanChatResponses()
