@@ -364,3 +364,68 @@ edge case unless those cases were explicitly exercised.
 - Existing `humanlike_model_worker_tests.cpp` separately submits 1,000
   unique synthetic Bot requests to a fixed four-worker pool and verifies
   concurrency never exceeds four. This uses a fast fake provider, not Ollama.
+
+## P0-A6-M6 — staged Bot load test instrumentation
+
+### World tick latency
+
+- Added `TickLatencyWindow`, a fixed 256-sample, allocation-free ring buffer.
+- `WorldScript::OnUpdate` measures its own elapsed wall time with
+  `steady_clock` and records microseconds after the update work completes.
+- Once per 60 seconds, the server logs sample count and min/p50/p95/p99/max
+  tick duration in microseconds, then resets the window.
+- Percentile sorting occurs only once per diagnostics interval; each tick
+  performs one fixed-buffer write. The metrics continue to log even when the
+  model runtime is disabled.
+- The sample window is bounded and does not grow with online Bot count.
+
+### macOS CPU/RSS capture
+
+Added `tools/capture_worldserver_resources.py` to sample the actual
+worldserver process using macOS `ps`, write CSV and report CPU/RSS average,
+p95 and max. Example for a 10-minute run:
+
+```bash
+WORLD_PID="$(pgrep -n -x worldserver)"
+python3 tools/capture_worldserver_resources.py \
+  --pid "$WORLD_PID" --duration 600 --interval 1 \
+  --output artifacts/m6-10bots-worldserver.csv
+```
+
+Run the capture while the test realm is stable at the target Bot count.
+Record the online Bot count, number of human players, model worker count,
+social-chat setting, test duration and whether model prompts were generated.
+Keep Ollama inference event rate low and controlled; do not trigger one
+simultaneous model request per Bot.
+
+### M6-A: 10 Bot acceptance protocol
+
+1. Start with model runtime disabled and 10 Bots online for 10 minutes.
+   Capture CPU/RSS and world tick p50/p95/p99.
+2. Enable model runtime with one Worker and keep social chat disabled.
+   Repeat the 10-minute baseline; verify provider queue remains bounded.
+3. Enable social chat in the private test realm. Generate one controlled
+   interaction every 10–15 seconds, not a burst. Repeat for 10 minutes.
+4. Record provider latency, queue max depth, provider failures, result mailbox
+   drops, advisory inbox full/expired drops, and handler exceptions.
+5. Repeat once with two Workers only if one Worker shows a sustained backlog.
+
+### Provisional M6 progression guardrails
+
+These are initial project acceptance targets, not universal CoA engine limits;
+establish the no-Bot baseline on the same Mac first:
+
+- World tick p95 should remain below 50ms and p99 below 100ms, and should not
+  regress by more than 20% versus the same-host no-Bot baseline.
+- No sustained queue growth across consecutive 60-second windows.
+- Zero handler exceptions and zero unexpected mailbox drops.
+- CPU should not remain above 80% of the host's total normalized capacity
+  for the entire test; report macOS process CPU percentage as returned by
+  `ps` (which can exceed 100% on multi-core systems).
+- RSS should reach a stable plateau; compare start/end and p95 rather than
+  relying on one sample.
+- Any failed guardrail stops progression to the next Bot tier until profiled.
+
+M6-A is not marked passed until the user runs the 10-Bot live realm protocol
+and shares the actual server diagnostics plus the resource CSV summary.
+CI percentile-window and sampler tests are synthetic only.
