@@ -247,9 +247,9 @@ ollama serve
 ollama pull llama3.2:3b
 
 # From mod-coa-playerbots:
-tools/run_live_ollama_cpp_smoke.sh
+bash tools/run_live_ollama_cpp_smoke.sh
 # Optional explicit endpoint/model/timeout:
-tools/run_live_ollama_cpp_smoke.sh http://127.0.0.1:11434/api/generate llama3.2:3b 10000
+bash tools/run_live_ollama_cpp_smoke.sh http://127.0.0.1:11434/api/generate llama3.2:3b 10000
 ```
 
 Expected success marker: `LIVE_CPP_OLLAMA_SMOKE=PASS`. This is a real local
