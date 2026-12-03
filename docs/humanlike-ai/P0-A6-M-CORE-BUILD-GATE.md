@@ -367,7 +367,7 @@ edge case unless those cases were explicitly exercised.
 
 ## P0-A6-M6 — staged Bot load test instrumentation
 
-### World tick latency
+### Bot WorldScript update latency
 
 - Added `TickLatencyWindow`, a fixed 8,192-sample, allocation-free ring buffer (about 64 KiB).
 - `WorldScript::OnUpdate` measures its own elapsed wall time with
