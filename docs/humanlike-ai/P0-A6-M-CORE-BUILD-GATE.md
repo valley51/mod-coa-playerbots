@@ -259,3 +259,9 @@ context and no live game server or player data.
 The macOS CI job compiles this live-smoke executable without running it, so
 normal CI does not require an Ollama daemon or download model weights. The
 actual live run remains a local Mac acceptance test.
+
+The live C++ smoke test accepts a 1,000–10,000 ms deadline because
+`BuildSocialDialogueRequest` intentionally caps dialogue request lifetimes
+at 10 seconds. A PASS requires exactly one provider success, one runtime
+delivery, one advisory store and one advisory consume, with zero handler
+exceptions and empty request/result queues after consumption.
