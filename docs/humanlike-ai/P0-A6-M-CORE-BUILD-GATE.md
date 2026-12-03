@@ -332,3 +332,15 @@ After syncing and rebuilding the latest branch on macOS:
    bounded queues, and zero handler exceptions.
 
 Do not enable social chat on a production realm before this controlled test.
+
+### Dialogue grounding follow-up from live smoke output
+
+The first live C++ smoke response included invented proper nouns
+(`Elara`, `Silverleaf Inn`) that were not present in the synthetic context.
+This is a quality issue rather than a transport/runtime failure. The local
+provider prompt now explicitly forbids inventing character identities, venue
+or location names, NPCs, quests, items and lore absent from the supplied
+context. A regression assertion checks that this grounding instruction is
+present in the serialized prompt. This is a model instruction, not a formal
+guarantee; controlled in-game evaluation must still check for hallucinated
+lore and unsupported claims.
