@@ -372,6 +372,7 @@ edge case unless those cases were explicitly exercised.
 - Added `TickLatencyWindow`, a fixed 8,192-sample, allocation-free ring buffer (about 64 KiB).
 - `WorldScript::OnUpdate` measures its own elapsed wall time with
   `steady_clock` and records microseconds after the update work completes.
+- This measures the `mod-coa-playerbots` WorldScript callback body only (BotMgr update, model runtime drain, pending social-chat processing and memory-ledger update). It is **not** the full AzerothCore world-loop tick or map-update duration. The log is deliberately named `Bot WorldScript update latency`; a future full-core performance gate must instrument the core world loop separately.
 - Once per 60 seconds, the server logs sample count, overwritten-sample count and min/p50/p95/p99/max
   tick duration in microseconds, then resets the window.
 - Percentile sorting occurs only once per diagnostics interval; each tick
