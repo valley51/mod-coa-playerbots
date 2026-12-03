@@ -454,7 +454,10 @@ python3 tools/analyze_worldserver_load.py \
 
 Repeat with phase labels `A2-model` and `A3-social`. Preserve all three CSV
 and JSON files so the same-host baseline can be compared against model/runtime
-and social-chat overhead. The report parser is deterministic and covered by
+and social-chat overhead. Pass the A1 JSON report to later phases with
+`--baseline-report artifacts/m6-a1-report.json`; the report will calculate
+World Tick P95 regression percentage plus CPU P95 and RSS P95 deltas. It
+checks the 20% Tick P95 regression guardrail and keeps raw deltas in JSON. The report parser is deterministic and covered by
 Linux, macOS and Windows CI; actual process/server measurements still come
 only from the user's Mac test realm.
 
