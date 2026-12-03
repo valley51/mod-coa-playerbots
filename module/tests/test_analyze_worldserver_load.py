@@ -40,6 +40,12 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
         self.assertEqual(summary["rss_p95_mb"], 190)
         self.assertEqual(summary["rss_max_mb"], 200)
 
+    def test_resource_csv_rejects_non_finite_samples(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "bad.csv"
+            path.write_text("elapsed_s,cpu_pct,rss_mb\\n1,nan,100\\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "invalid CPU/RSS"):
+                parse_resource_csv(path)
     def test_report_flags_missing_logs_and_exceptions(self):
         report = build_report(
             "[INFO] World tick latency (last 10 samples, overwritten=0): min=1us p50=2us p95=60000us p99=120000us max=150000us\n"
