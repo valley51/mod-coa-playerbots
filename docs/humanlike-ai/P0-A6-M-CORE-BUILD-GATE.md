@@ -453,12 +453,29 @@ python3 tools/analyze_worldserver_load.py \
   --output artifacts/m6-a1-report.json
 ```
 
-Repeat with phase labels `A2-model` and `A3-social`. Preserve all three CSV
-and JSON files so the same-host baseline can be compared against model/runtime
-and social-chat overhead. Pass the A1 JSON report to later phases with
-`--baseline-report artifacts/m6-a1-report.json`; the report will calculate
-World Tick P95 regression percentage plus CPU P95 and RSS P95 deltas. It
-checks the 20% Tick P95 regression guardrail and keeps raw deltas in JSON. The report parser is deterministic and covered by
+For A2 and A3, pass the A1 JSON report as the same-host baseline:
+
+```bash
+python3 tools/analyze_worldserver_load.py \\
+  --log /path/to/worldserver.log \\
+  --resources artifacts/m6-a2-resources.csv \\
+  --bots 10 --phase A2-model \\
+  --baseline-report artifacts/m6-a1-report.json \\
+  --output artifacts/m6-a2-report.json
+
+python3 tools/analyze_worldserver_load.py \\
+  --log /path/to/worldserver.log \\
+  --resources artifacts/m6-a3-resources.csv \\
+  --bots 10 --phase A3-social \\
+  --baseline-report artifacts/m6-a1-report.json \\
+  --output artifacts/m6-a3-report.json
+```
+
+Preserve all three CSV and JSON files so the same-host baseline can be
+compared against model/runtime and social-chat overhead. The report calculates
+WorldScript callback P95 regression percentage plus CPU P95 and RSS P95
+deltas. It checks the 20% callback P95 regression guardrail and keeps raw
+deltas in JSON. The report parser is deterministic and covered by
 Linux, macOS and Windows CI; actual process/server measurements still come
 only from the user's Mac test realm.
 
