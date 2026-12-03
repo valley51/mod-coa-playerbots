@@ -15,7 +15,7 @@ from tools.analyze_worldserver_load import build_report, main, parse_log, parse_
 class AnalyzeWorldserverLoadTests(unittest.TestCase):
     def test_parse_tick_and_model_windows(self):
         log = """
-[INFO] World tick latency (last 8192 samples, overwritten=0): min=800us p50=2100us p95=12000us p99=28000us max=40000us
+[INFO] Bot WorldScript update latency (last 8192 samples, overwritten=0): min=800us p50=2100us p95=12000us p99=28000us max=40000us
 [INFO] HumanLike model metrics: workers=1/1 active=0, queue_depth=0, queued=5, coalesced=0, cache_hits=0, completed=5, success=5, failures=0, invalid=0, cancelled=0, result_mailbox_depth=0, result_mailbox_dropped=0, delivered=5, invalidated=0, handler_exceptions=0, advisory_depth=0, advisory_stored=5, advisory_consumed=5, advisory_replaced=0, advisory_dropped_full=0, advisory_expired=0, advisory_rejected=0
 """
         parsed = parse_log(log)
@@ -49,7 +49,7 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
                 parse_resource_csv(path)
     def test_report_flags_missing_logs_and_exceptions(self):
         report = build_report(
-            "[INFO] World tick latency (last 10 samples, overwritten=0): min=1us p50=2us p95=60000us p99=120000us max=150000us\n"
+            "[INFO] Bot WorldScript update latency (last 10 samples, overwritten=0): min=1us p50=2us p95=60000us p99=120000us max=150000us\n"
             "[INFO] HumanLike model metrics: workers=1/1 active=0, queue_depth=2, queued=10, coalesced=0, cache_hits=0, completed=8, success=7, failures=1, invalid=0, cancelled=0, result_mailbox_depth=0, result_mailbox_dropped=0, delivered=8, invalidated=0, handler_exceptions=1, advisory_depth=1, advisory_stored=7, advisory_consumed=6, advisory_replaced=0, advisory_dropped_full=0, advisory_expired=0, advisory_rejected=0",
             {"samples": 10, "cpu_avg_pct": 30.0, "cpu_p95_pct": 40.0,
              "cpu_max_pct": 50.0, "rss_avg_mb": 100.0, "rss_p95_mb": 110.0,
@@ -65,8 +65,8 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
 
     def test_report_uses_worst_window_and_cumulative_counters(self):
         log = (
-            "[INFO] World tick latency (last 8192 samples, overwritten=0): min=1us p50=2us p95=10000us p99=20000us max=30000us\n"
-            "[INFO] World tick latency (last 8192 samples, overwritten=2): min=1us p50=2us p95=60000us p99=120000us max=150000us\n"
+            "[INFO] Bot WorldScript update latency (last 8192 samples, overwritten=0): min=1us p50=2us p95=10000us p99=20000us max=30000us\n"
+            "[INFO] Bot WorldScript update latency (last 8192 samples, overwritten=2): min=1us p50=2us p95=60000us p99=120000us max=150000us\n"
             "[INFO] HumanLike model metrics: queue_depth=0, failures=0, result_mailbox_dropped=0, handler_exceptions=0, advisory_depth=0, advisory_dropped_full=0, advisory_expired=0, advisory_rejected=0\n"
             "[INFO] HumanLike model metrics: queue_depth=2, failures=1, result_mailbox_dropped=1, handler_exceptions=1, advisory_depth=3, advisory_dropped_full=0, advisory_expired=1, advisory_rejected=0"
         )
@@ -83,7 +83,7 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
         self.assertFalse(report["checks"]["advisory_drops_zero"])
 
     def test_a1_no_model_phase_does_not_require_model_metrics(self):
-        log = "[INFO] World tick latency (last 8192 samples, overwritten=0): min=1us p50=2us p95=10000us p99=20000us max=30000us"
+        log = "[INFO] Bot WorldScript update latency (last 8192 samples, overwritten=0): min=1us p50=2us p95=10000us p99=20000us max=30000us"
         report = build_report(log, {"cpu_p95_pct": 20.0}, 10, "A1-no-model")
         self.assertTrue(report["checks"]["tick_metrics_present"])
         self.assertFalse(report["checks"]["model_metrics_present"])
@@ -99,7 +99,7 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
             baseline = root / "a1.json"
             output = root / "a2.json"
             log.write_text(
-                "[INFO] World tick latency (last 8192 samples, overwritten=0): min=1us p50=2us p95=12000us p99=20000us max=30000us\n"
+                "[INFO] Bot WorldScript update latency (last 8192 samples, overwritten=0): min=1us p50=2us p95=12000us p99=20000us max=30000us\n"
                 "[INFO] HumanLike model metrics: queue_depth=0, failures=0, result_mailbox_dropped=0, handler_exceptions=0, advisory_depth=0, advisory_dropped_full=0, advisory_expired=0, advisory_rejected=0\n",
                 encoding="utf-8",
             )
