@@ -100,6 +100,7 @@ def build_report(log_text: str, resource_summary: dict, bots: int, phase: str) -
         "checks": {
             "tick_metrics_present": bool(tick_windows),
             "model_metrics_present": (not phase_uses_model) or bool(model_windows),
+            "model_runtime_was_off_for_phase": (not phase_uses_model) or not bool(model_windows),
             "tick_p95_below_50ms": worst_tick_p95 < 50000,
             "tick_p99_below_100ms": worst_tick_p99 < 100000,
             "tick_sample_overwrites_zero": max_tick_overwritten == 0,
