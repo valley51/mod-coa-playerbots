@@ -146,7 +146,10 @@ def main() -> int:
     for key, value in report["resource"].items():
         print(f"{key}={value:.2f}" if isinstance(value, float) else f"{key}={value}")
     for key, value in report["checks"].items():
-        print(f"{key}={'PASS' if value else 'FAIL'}")
+        if isinstance(value, bool):
+            print(f"{key}={'PASS' if value else 'FAIL'}")
+        else:
+            print(f"{key}={value}")
     return 0
 
 
