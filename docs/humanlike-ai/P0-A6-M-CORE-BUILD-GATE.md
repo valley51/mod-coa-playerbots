@@ -215,3 +215,47 @@ local smoke test and controlled server session.
   be retained by the advisory inbox emits a content-free warning. This avoids
   treating "completion handler invoked" as proof that a social consumer can
   actually read the result.
+
+## P0-A6-M4 — live C++ Ollama Worker -> World Runtime -> Advisory Inbox smoke test
+
+The user confirmed the Python Ollama smoke test passed on macOS with
+`llama3.2:3b` and measured `latency_ms=4979`. This proves the local Ollama
+HTTP service can answer a synthetic prompt, but it does not exercise the
+module's C++ transport, worker pool, runtime completion handler, or advisory
+inbox.
+
+Added `module/tests/humanlike_local_model_runtime_live_smoke.cpp` and
+`tools/run_live_ollama_cpp_smoke.sh`. This test constructs only synthetic
+GUIDs and allow-listed social context, then exercises the actual path:
+
+1. Build a bounded `SocialDialogueContext` request.
+2. Start `ModelRuntime` with `LocalModelProvider` and
+   `LoopbackLocalModelHttpTransport`.
+3. Submit the request to the real worker pool.
+4. Perform the real loopback HTTP request to the configured Ollama endpoint.
+5. Drain the worker result mailbox through `ModelRuntime::Update`.
+6. Store the completion in `ModelAdvisoryInbox`.
+7. Consume the result using bot/context/task/locale keys.
+8. Report provider success, runtime delivery, inbox store/consume, queue depths
+   and handler exceptions.
+
+Run on the Mac from the module repository:
+
+```bash
+ollama serve
+# In another terminal, ensure the model is available:
+ollama pull llama3.2:3b
+
+# From mod-coa-playerbots:
+tools/run_live_ollama_cpp_smoke.sh
+# Optional explicit endpoint/model/timeout:
+tools/run_live_ollama_cpp_smoke.sh http://127.0.0.1:11434/api/generate llama3.2:3b 10000
+```
+
+Expected success marker: `LIVE_CPP_OLLAMA_SMOKE=PASS`. This is a real local
+model call through the C++ worker/runtime/inbox path, but still uses synthetic
+context and no live game server or player data.
+
+The macOS CI job compiles this live-smoke executable without running it, so
+normal CI does not require an Ollama daemon or download model weights. The
+actual live run remains a local Mac acceptance test.
