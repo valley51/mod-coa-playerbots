@@ -5,10 +5,11 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from tools.analyze_worldserver_load import build_report, parse_log, parse_resource_csv
+from tools.analyze_worldserver_load import build_report, main, parse_log, parse_resource_csv
 
 
 class AnalyzeWorldserverLoadTests(unittest.TestCase):
@@ -89,6 +90,34 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
         self.assertTrue(report["checks"]["handler_exceptions_zero"])
         self.assertTrue(report["checks"]["provider_failures_zero"])
         self.assertTrue(report["checks"]["model_runtime_was_off_for_phase"])
+    def test_cli_compares_against_a1_baseline_report(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = root / "server.log"
+            resources = root / "resources.csv"
+            baseline = root / "a1.json"
+            output = root / "a2.json"
+            log.write_text(
+                "[INFO] World tick latency (last 8192 samples, overwritten=0): min=1us p50=2us p95=12000us p99=20000us max=30000us\\n"
+                "[INFO] HumanLike model metrics: queue_depth=0, failures=0, result_mailbox_dropped=0, handler_exceptions=0, advisory_depth=0, advisory_dropped_full=0, advisory_expired=0, advisory_rejected=0\\n",
+                encoding="utf-8",
+            )
+            resources.write_text("elapsed_s,cpu_pct,rss_mb\\n1,30,120\\n2,40,130\\n", encoding="utf-8")
+            baseline.write_text(
+                '{"phase":"A1-no-model","tick_summary":{"worst_p95_us":10000},"resource":{"cpu_p95_pct":20.0,"rss_p95_mb":100.0}}',
+                encoding="utf-8",
+            )
+            argv = ["analyze", "--log", str(log), "--resources", str(resources),
+                    "--bots", "10", "--phase", "A2-model", "--baseline-report",
+                    str(baseline), "--output", str(output)]
+            with patch("sys.argv", argv):
+                self.assertEqual(main(), 0)
+            report = __import__("json").loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(report["baseline_comparison"]["phase"], "A1-no-model")
+            self.assertEqual(report["baseline_comparison"]["tick_p95_regression_pct"], 20.0)
+            self.assertTrue(report["checks"]["tick_p95_regression_below_20pct"])
+            self.assertEqual(report["baseline_comparison"]["cpu_p95_delta_pct_points"], 20.0)
+            self.assertEqual(report["baseline_comparison"]["rss_p95_delta_mb"], 30.0)
     def test_reject_negative_bot_count(self):
         with self.assertRaises(ValueError):
             build_report("", {}, -1, "invalid")
