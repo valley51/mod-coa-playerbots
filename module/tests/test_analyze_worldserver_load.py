@@ -98,11 +98,11 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
             baseline = root / "a1.json"
             output = root / "a2.json"
             log.write_text(
-                "[INFO] World tick latency (last 8192 samples, overwritten=0): min=1us p50=2us p95=12000us p99=20000us max=30000us\\n"
-                "[INFO] HumanLike model metrics: queue_depth=0, failures=0, result_mailbox_dropped=0, handler_exceptions=0, advisory_depth=0, advisory_dropped_full=0, advisory_expired=0, advisory_rejected=0\\n",
+                "[INFO] World tick latency (last 8192 samples, overwritten=0): min=1us p50=2us p95=12000us p99=20000us max=30000us\n"
+                "[INFO] HumanLike model metrics: queue_depth=0, failures=0, result_mailbox_dropped=0, handler_exceptions=0, advisory_depth=0, advisory_dropped_full=0, advisory_expired=0, advisory_rejected=0\n",
                 encoding="utf-8",
             )
-            resources.write_text("elapsed_s,cpu_pct,rss_mb\\n1,30,120\\n2,40,130\\n", encoding="utf-8")
+            resources.write_text("elapsed_s,cpu_pct,rss_mb\n1,30,120\n2,40,130\n", encoding="utf-8")
             baseline.write_text(
                 '{"phase":"A1-no-model","tick_summary":{"worst_p95_us":10000},"resource":{"cpu_p95_pct":20.0,"rss_p95_mb":100.0}}',
                 encoding="utf-8",
