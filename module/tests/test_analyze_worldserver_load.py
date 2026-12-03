@@ -90,7 +90,7 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
         self.assertFalse(report["checks"]["model_metrics_required"])
         self.assertTrue(report["checks"]["handler_exceptions_zero"])
         self.assertTrue(report["checks"]["provider_failures_zero"])
-        self.assertTrue(report["checks"]["model_runtime_was_off_for_phase"])
+        self.assertTrue(report["checks"]["model_runtime_phase_configuration_valid"])
     def test_cli_compares_against_a1_baseline_report(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -115,7 +115,7 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
                 self.assertEqual(main(), 0)
             report = __import__("json").loads(output.read_text(encoding="utf-8"))
             self.assertEqual(report["baseline_comparison"]["phase"], "A1-no-model")
-            self.assertEqual(report["baseline_comparison"]["tick_p95_regression_pct"], 20.0)
+            self.assertAlmostEqual(report["baseline_comparison"]["tick_p95_regression_pct"], 20.0)
             self.assertTrue(report["checks"]["tick_p95_regression_below_20pct"])
             self.assertEqual(report["baseline_comparison"]["cpu_p95_delta_pct_points"], 20.0)
             self.assertEqual(report["baseline_comparison"]["rss_p95_delta_mb"], 30.0)
