@@ -119,7 +119,7 @@ def main() -> int:
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"LOAD_REPORT=FAIL: {exc}", file=sys.stderr)
         return 1
-    print("LOAD_REPORT=PASS")
+    print("LOAD_REPORT=CREATED")
     print(f"output={args.output}")
     print(f"online_bots={args.bots}")
     print(f"tick_windows={len(report['tick_windows'])}")
