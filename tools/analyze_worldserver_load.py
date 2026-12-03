@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 TICK_RE = re.compile(
-    r"World tick latency \(last (?P<samples>\d+) samples, overwritten=(?P<overwritten>\d+)\): "
+    r"Bot WorldScript update latency \(last (?P<samples>\d+) samples, overwritten=(?P<overwritten>\d+)\): "
     r"min=(?P<min>\d+)us p50=(?P<p50>\d+)us "
     r"p95=(?P<p95>\d+)us p99=(?P<p99>\d+)us max=(?P<max>\d+)us"
 )
