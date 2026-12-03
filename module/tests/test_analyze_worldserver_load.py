@@ -86,7 +86,8 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
         log = "[INFO] World tick latency (last 8192 samples, overwritten=0): min=1us p50=2us p95=10000us p99=20000us max=30000us"
         report = build_report(log, {"cpu_p95_pct": 20.0}, 10, "A1-no-model")
         self.assertTrue(report["checks"]["tick_metrics_present"])
-        self.assertTrue(report["checks"]["model_metrics_present"])
+        self.assertFalse(report["checks"]["model_metrics_present"])
+        self.assertFalse(report["checks"]["model_metrics_required"])
         self.assertTrue(report["checks"]["handler_exceptions_zero"])
         self.assertTrue(report["checks"]["provider_failures_zero"])
         self.assertTrue(report["checks"]["model_runtime_was_off_for_phase"])
