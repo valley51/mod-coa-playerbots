@@ -56,6 +56,33 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
         self.assertFalse(report["checks"]["handler_exceptions_zero"])
         self.assertFalse(report["checks"]["provider_failures_zero"])
 
+    def test_report_uses_worst_window_and_cumulative_counters(self):
+        log = (
+            "[INFO] World tick latency (last 8192 samples, overwritten=0): min=1us p50=2us p95=10000us p99=20000us max=30000us\\n"
+            "[INFO] World tick latency (last 8192 samples, overwritten=2): min=1us p50=2us p95=60000us p99=120000us max=150000us\\n"
+            "[INFO] HumanLike model metrics: queue_depth=0, failures=0, result_mailbox_dropped=0, handler_exceptions=0, advisory_depth=0, advisory_dropped_full=0, advisory_expired=0, advisory_rejected=0\\n"
+            "[INFO] HumanLike model metrics: queue_depth=2, failures=1, result_mailbox_dropped=1, handler_exceptions=1, advisory_depth=3, advisory_dropped_full=0, advisory_expired=1, advisory_rejected=0"
+        )
+        report = build_report(log, {"cpu_p95_pct": 20.0, "rss_p95_mb": 100.0}, 10, "A3-social")
+        self.assertEqual(report["tick_summary"]["worst_p95_us"], 60000)
+        self.assertEqual(report["tick_summary"]["overwritten_samples_total"], 2)
+        self.assertEqual(report["model_summary"]["max_request_queue_depth"], 2)
+        self.assertEqual(report["model_summary"]["max_advisory_inbox_depth"], 3)
+        self.assertFalse(report["checks"]["tick_p95_below_50ms"])
+        self.assertFalse(report["checks"]["tick_sample_overwrites_zero"])
+        self.assertFalse(report["checks"]["provider_failures_zero"])
+        self.assertFalse(report["checks"]["handler_exceptions_zero"])
+        self.assertFalse(report["checks"]["result_mailbox_drops_zero"])
+        self.assertFalse(report["checks"]["advisory_drops_zero"])
+
+    def test_a1_no_model_phase_does_not_require_model_metrics(self):
+        log = "[INFO] World tick latency (last 8192 samples, overwritten=0): min=1us p50=2us p95=10000us p99=20000us max=30000us"
+        report = build_report(log, {"cpu_p95_pct": 20.0}, 10, "A1-no-model")
+        self.assertTrue(report["checks"]["tick_metrics_present"])
+        self.assertTrue(report["checks"]["model_metrics_present"])
+        self.assertTrue(report["checks"]["handler_exceptions_zero"])
+        self.assertTrue(report["checks"]["provider_failures_zero"])
+        self.assertTrue(report["checks"]["model_runtime_was_off_for_phase"])
     def test_reject_negative_bot_count(self):
         with self.assertRaises(ValueError):
             build_report("", {}, -1, "invalid")
