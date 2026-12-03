@@ -136,7 +136,17 @@ int main(int argc, char** argv)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
 
-    ModelRuntimeMetrics const runtimeMetrics = runtime.Metrics();
+    auto const metricsDeadline = std::chrono::steady_clock::now() +
+        std::chrono::seconds(1);
+    ModelRuntimeMetrics runtimeMetrics;
+    while (std::chrono::steady_clock::now() < metricsDeadline)
+    {
+        runtimeMetrics = runtime.Metrics();
+        if (runtimeMetrics.workers.providerSuccess > 0 &&
+            runtimeMetrics.workers.activeWorkers == 0)
+            break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
     ModelAdvisoryInboxMetrics const inboxMetrics = inbox.Metrics();
     runtime.Shutdown();
 
@@ -160,7 +170,7 @@ int main(int argc, char** argv)
               << "provider_success=" << runtimeMetrics.workers.providerSuccess << "\n"
               << "runtime_delivered=" << runtimeMetrics.delivered << "\n"
               << "inbox_stored=" << inboxMetrics.stored << "\n"
-              << "inbox_consumed=" << inboxMetrics.consumed + 1 << "\n"
+              << "inbox_consumed=" << inboxMetrics.consumed << "\n"
               << "queue_depth=" << runtimeMetrics.queue.depth << "\n"
               << "result_mailbox_depth=" << runtimeMetrics.mailbox.depth << "\n"
               << "handler_exceptions=" << runtimeMetrics.handlerExceptions << "\n"
