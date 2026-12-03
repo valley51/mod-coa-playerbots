@@ -88,7 +88,7 @@ CoaBots.HumanLike.Model.Name = "llama3.2:3b"
 
 # Fixed worker count (clamped to 1..4), request timeout and payload bounds.
 CoaBots.HumanLike.Model.Workers = 1
-CoaBots.HumanLike.Model.TimeoutMs = 5000
+CoaBots.HumanLike.Model.TimeoutMs = 10000
 CoaBots.HumanLike.Model.MaxRequestBytes = 8192
 CoaBots.HumanLike.Model.MaxResponseBytes = 4096
 
