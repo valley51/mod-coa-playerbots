@@ -201,6 +201,7 @@ jobs:
             humanlike_social_dialogue_consumer_tests \
             humanlike_social_chat_policy_tests \
             humanlike_social_chat_pending_queue_tests \
+            humanlike_tick_latency_window_tests \
             humanlike_local_model_provider_tests \
             humanlike_local_model_http_transport_tests
           do
