@@ -73,6 +73,7 @@ int main()
     assert(transport.seenBody.find("\"model\":\"qwen2.5:3b\"") != std::string::npos);
     assert(transport.seenBody.find("conversation_stage") != std::string::npos);
     assert(transport.seenBody.find("regular_companion") != std::string::npos);
+    assert(transport.seenBody.find("Do not invent a character identity or venue") != std::string::npos);
 
     ModelRequest chinese = MakeRequest();
     chinese.locale = ModelLocale::ZhCN;
