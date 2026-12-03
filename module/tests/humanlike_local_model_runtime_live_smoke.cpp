@@ -162,8 +162,12 @@ int main(int argc, char** argv)
                   << " completion_status=" << completionStatus.load()
                   << " provider_success=" << runtimeMetrics.workers.providerSuccess
                   << " provider_failures=" << runtimeMetrics.workers.providerFailures
+                  << " runtime_delivered=" << runtimeMetrics.delivered
                   << " handler_exceptions=" << runtimeMetrics.handlerExceptions
+                  << " queue_depth=" << runtimeMetrics.queue.depth
+                  << " result_mailbox_depth=" << runtimeMetrics.mailbox.depth
                   << " inbox_stored=" << inboxMetrics.stored
+                  << " inbox_consumed=" << inboxMetrics.consumed
                   << " inbox_rejected=" << inboxMetrics.rejected
                   << " inbox_dropped_full=" << inboxMetrics.droppedFull
                   << "\n";
