@@ -11,6 +11,7 @@ namespace HumanLike
     struct TickLatencySnapshot
     {
         std::size_t samples = 0;
+        std::uint64_t overwritten = 0;
         std::uint64_t minUs = 0;
         std::uint64_t p50Us = 0;
         std::uint64_t p95Us = 0;
@@ -24,7 +25,7 @@ namespace HumanLike
     class TickLatencyWindow
     {
     public:
-        static constexpr std::size_t CAPACITY = 256;
+        static constexpr std::size_t CAPACITY = 8192;
 
         void Add(std::uint64_t durationUs)
         {
@@ -32,12 +33,15 @@ namespace HumanLike
             _next = (_next + 1) % CAPACITY;
             if (_count < CAPACITY)
                 ++_count;
+            else
+                ++_overwritten;
         }
 
         void Clear()
         {
             _next = 0;
             _count = 0;
+            _overwritten = 0;
             _samples.fill(0);
         }
 
@@ -47,6 +51,7 @@ namespace HumanLike
         {
             TickLatencySnapshot result;
             result.samples = _count;
+            result.overwritten = _overwritten;
             if (!_count)
                 return result;
 
@@ -74,6 +79,7 @@ namespace HumanLike
         std::array<std::uint64_t, CAPACITY> _samples{};
         std::size_t _next = 0;
         std::size_t _count = 0;
+        std::uint64_t _overwritten = 0;
     };
 }
 
