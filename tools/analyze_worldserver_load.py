@@ -119,12 +119,20 @@ def main() -> int:
     parser.add_argument("--resources", type=Path, required=True, help="resource CSV from capture_worldserver_resources.py")
     parser.add_argument("--bots", type=int, required=True, help="actual online Bot count during the sample")
     parser.add_argument("--phase", required=True, help="e.g. A1-no-model, A2-model, A3-social")
+    parser.add_argument("--baseline-report", type=Path, help="optional A1 report JSON for same-host comparison")
     parser.add_argument("--output", type=Path, default=Path("worldserver-load-report.json"))
     args = parser.parse_args()
     try:
         log_text = args.log.read_text(encoding="utf-8", errors="replace")
         resources = parse_resource_csv(args.resources)
         report = build_report(log_text, resources, args.bots, args.phase)
+        if args.baseline_report:
+            baseline = json.loads(args.baseline_report.read_text(encoding="utf-8"))
+            baseline_p95 = baseline.get("tick_summary", {}).get("worst_p95_us")
+            current_p95 = report.get("tick_summary", {}).get("worst_p95_us")
+            regression = ((current_p95 / baseline_p95) - 1.0) * 100.0 if isinstance(baseline_p95, (int, float)) and baseline_p95 > 0 else None
+            report["baseline_comparison"] = {"phase": baseline.get("phase"), "tick_p95_regression_pct": regression, "cpu_p95_delta_pct_points": resources.get("cpu_p95_pct", 0) - baseline.get("resource", {}).get("cpu_p95_pct", 0), "rss_p95_delta_mb": resources.get("rss_p95_mb", 0) - baseline.get("resource", {}).get("rss_p95_mb", 0)}
+            report["checks"]["tick_p95_regression_below_20pct"] = regression is not None and regression <= 20.0
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     except (OSError, ValueError, json.JSONDecodeError) as exc:
