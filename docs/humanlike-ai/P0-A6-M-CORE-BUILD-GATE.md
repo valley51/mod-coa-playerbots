@@ -265,3 +265,70 @@ The live C++ smoke test accepts a 1,000–10,000 ms deadline because
 at 10 seconds. A PASS requires exactly one provider success, one runtime
 delivery, one advisory store and one advisory consume, with zero handler
 exceptions and empty request/result queues after consumption.
+
+## P0-A6-M4 — user-confirmed live C++ inference result
+
+The user ran `bash tools/run_live_ollama_cpp_smoke.sh` on macOS against
+Ollama `llama3.2:3b` and reported:
+
+```text
+LIVE_CPP_OLLAMA_SMOKE=PASS
+provider_success=1
+runtime_delivered=1
+inbox_stored=1
+inbox_consumed=1
+queue_depth=0
+result_mailbox_depth=0
+handler_exceptions=0
+privacy=synthetic_context_only
+```
+
+This confirms the actual C++ loopback transport, local provider, worker pool,
+runtime world-thread drain, advisory inbox storage and consumption path using
+synthetic context. It does not yet prove the live CoA WorldScript + PlayerScript
+path with a real party or bot character.
+
+## P0-A6-M5 — world-thread social chat integration hardening
+
+Code review after the live C++ pass found and fixed two integration issues in
+`BotWorldScript.cpp`:
+
+- Pending queue GUIDs are stored as numeric `uint64_t`; one logout/error cleanup
+  path still called `.GetCounter()` on that numeric value. It now passes the
+  numeric GUID directly to the request gate.
+- The world update loop could pop and requeue the same not-yet-ready pending
+  reply repeatedly up to 16 times in one tick. It now snapshots the queue size
+  at tick entry and processes at most the first 16 existing events once each;
+  requeued waiters are deferred to the next World update.
+
+The measured Python local inference latency was 4,979ms. To avoid a 5-second
+default timeout being too close to the observed single-run latency, the default
+local model timeout and fallback were raised to 10,000ms. The dialogue request
+builder still caps each request at 10 seconds; runtime and social-chat features
+remain disabled by default.
+
+Added `module/tests/test_bot_world_social_chat_integration.py` to guard:
+numeric GUID usage, one-pass-per-tick pending processing, completion store /
+world-thread consume ordering, raw-chat privacy boundaries, and the 10-second
+default timeout. The test is registered in Linux, macOS and Windows CI.
+
+## M5 controlled realm acceptance
+
+After syncing and rebuilding the latest branch on macOS:
+
+1. Keep `CoaBots.HumanLike.Model.Enable=1` and
+   `CoaBots.HumanLike.SocialChat.Enable=0`; start worldserver and verify the
+   runtime startup message and 60-second worker/inbox metrics.
+2. Use a private test realm with one human and one companion bot in the same
+   party/subgroup. Enable `CoaBots.HumanLike.SocialChat.Enable=1` only there.
+3. Send one simple PARTY greeting (for example, `hello`) and verify one bot
+   reply appears in the correct subgroup.
+4. Repeat with thanks, help and a simple question; verify classification,
+   locale, relationship tone and cooldown behavior.
+5. Verify no reply if the player logs out, leaves the group, changes map,
+   enters combat, or if the model result arrives after the pending request
+   expires. Confirm no bot response contains raw hidden prompt/context fields.
+6. Verify server logs show provider success, advisory stored/consumed, empty or
+   bounded queues, and zero handler exceptions.
+
+Do not enable social chat on a production realm before this controlled test.
