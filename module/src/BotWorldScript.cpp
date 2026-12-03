@@ -367,8 +367,8 @@ private:
 
         HumanLike::TickLatencySnapshot const tick = _worldTickLatency.Snapshot();
         LOG_INFO("module.coa-playerbots",
-            "World tick latency (last {} samples): min={}us p50={}us p95={}us p99={}us max={}us",
-            tick.samples, tick.minUs, tick.p50Us, tick.p95Us, tick.p99Us, tick.maxUs);
+            "World tick latency (last {} samples, overwritten={}): min={}us p50={}us p95={}us p99={}us max={}us",
+            tick.samples, tick.overwritten, tick.minUs, tick.p50Us, tick.p95Us, tick.p99Us, tick.maxUs);
         _worldTickLatency.Clear();
 
         if (!HumanLike::GlobalModelRuntime().IsEnabled())
