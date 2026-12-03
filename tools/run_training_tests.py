@@ -168,6 +168,7 @@ def main():
     subprocess.run([sys.executable, "-B", str(module / "tests/test_ci_compare.py")], check=True)
     subprocess.run([sys.executable, "-B", str(module / "tests/test_coa_build_tools.py")], check=True)
     subprocess.run([sys.executable, "-B", str(module / "tests/test_ollama_smoke.py")], check=True)
+    subprocess.run([sys.executable, "-B", str(module / "tests/test_bot_world_social_chat_integration.py")], check=True)
 
 
 if __name__ == "__main__":
