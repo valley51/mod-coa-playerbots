@@ -62,7 +62,7 @@ namespace
         config.timeoutMs = std::min<std::uint32_t>(
             30000, std::max<std::uint32_t>(250,
                 sConfigMgr->GetOption<std::uint32_t>(
-                    "CoaBots.HumanLike.Model.TimeoutMs", 5000)));
+                    "CoaBots.HumanLike.Model.TimeoutMs", 10000)));
         config.maxRequestBytes = std::min<std::uint32_t>(
             32768, std::max<std::uint32_t>(1024,
                 sConfigMgr->GetOption<std::uint32_t>(
