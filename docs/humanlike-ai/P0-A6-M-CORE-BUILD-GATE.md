@@ -457,3 +457,8 @@ and JSON files so the same-host baseline can be compared against model/runtime
 and social-chat overhead. The report parser is deterministic and covered by
 Linux, macOS and Windows CI; actual process/server measurements still come
 only from the user's Mac test realm.
+
+The report utility prints `LOAD_REPORT=CREATED` to mean parsing and JSON
+artifact generation succeeded. This is deliberately not called PASS: the
+individual `checks` in the JSON must be reviewed for each phase, and A1
+(model disabled) is expected not to contain model-runtime metric windows.
