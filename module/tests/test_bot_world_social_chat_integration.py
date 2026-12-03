@@ -44,6 +44,15 @@ class BotWorldSocialChatIntegrationTests(unittest.TestCase):
         self.assertNotIn("pending.player = ", callback)
         self.assertNotIn("contextJson", callback)
 
+    def test_world_tick_latency_metrics_use_bounded_window_and_log_percentiles(self):
+        self.assertIn("TickLatencyWindow", self.world_script)
+        self.assertIn("_worldTickLatency.Add(", self.world_script)
+        self.assertIn("_worldTickLatency.Snapshot()", self.world_script)
+        self.assertIn("p50={}us p95={}us p99={}us", self.world_script)
+        header = (ROOT / "module/src/humanlike/TickLatencyWindow.h").read_text(encoding="utf-8")
+        self.assertIn("CAPACITY = 256", header)
+        self.assertIn("void Add(std::uint64_t durationUs)", header)
+
     def test_default_local_timeout_has_margin_for_observed_cpu_inference(self):
         self.assertIn("CoaBots.HumanLike.Model.TimeoutMs = 10000", self.config)
         self.assertIn('"CoaBots.HumanLike.Model.TimeoutMs", 10000)', self.world_script)
