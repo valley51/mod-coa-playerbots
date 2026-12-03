@@ -77,27 +77,40 @@ def build_report(log_text: str, resource_summary: dict, bots: int, phase: str) -
     model_windows = parsed["model_windows"]
     latest_model = model_windows[-1] if model_windows else {}
     latest_tick = tick_windows[-1] if tick_windows else {}
+    worst_tick_p95 = max((item["p95"] for item in tick_windows), default=10**18)
+    worst_tick_p99 = max((item["p99"] for item in tick_windows), default=10**18)
+    max_tick_overwritten = max((item["overwritten"] for item in tick_windows), default=0)
+    max_queue_depth = max((item.get("queue_depth", 0) for item in model_windows), default=0)
+    max_advisory_depth = max((item.get("advisory_depth", 0) for item in model_windows), default=0)
+    cumulative_model_failures = max((item.get("failures", 0) for item in model_windows), default=0)
+    cumulative_handler_exceptions = max((item.get("handler_exceptions", 0) for item in model_windows), default=0)
+    cumulative_result_drops = max((item.get("result_mailbox_dropped", 0) for item in model_windows), default=0)
+    cumulative_advisory_drops = max((item.get("advisory_dropped_full", 0) + item.get("advisory_expired", 0) + item.get("advisory_rejected", 0) for item in model_windows), default=0)
+    phase_uses_model = phase.lower() not in {"a1-no-model", "baseline-no-model", "no-model"}
     return {
         "phase": phase,
         "online_bots": bots,
         "resource": resource_summary,
         "tick_windows": tick_windows,
         "latest_tick": latest_tick,
+        "tick_summary": {"windows": len(tick_windows), "worst_p95_us": worst_tick_p95, "worst_p99_us": worst_tick_p99, "overwritten_samples_total": sum(item["overwritten"] for item in tick_windows)},
         "model_windows": model_windows,
+        "model_summary": {"windows": len(model_windows), "provider_failures": cumulative_model_failures, "handler_exceptions": cumulative_handler_exceptions, "max_request_queue_depth": max_queue_depth, "max_advisory_inbox_depth": max_advisory_depth, "result_mailbox_drops": cumulative_result_drops, "advisory_drops": cumulative_advisory_drops},
         "latest_model": latest_model,
         "checks": {
             "tick_metrics_present": bool(tick_windows),
-            "model_metrics_present": bool(model_windows),
-            "tick_p95_below_50ms": latest_tick.get("p95", 10**18) < 50000,
-            "tick_p99_below_100ms": latest_tick.get("p99", 10**18) < 100000,
-            "handler_exceptions_zero": latest_model.get("handler_exceptions", 0) == 0,
-            "provider_failures_zero": latest_model.get("failures", 0) == 0,
-            "request_queue_empty": latest_model.get("queue_depth", 0) == 0,
-            "advisory_inbox_empty": latest_model.get("advisory_depth", 0) == 0,
-            "result_mailbox_drops_zero": latest_model.get("result_mailbox_dropped", 0) == 0,
-            "advisory_drops_zero": latest_model.get("advisory_dropped_full", 0) == 0 and
-                latest_model.get("advisory_expired", 0) == 0 and
-                latest_model.get("advisory_rejected", 0) == 0,
+            "model_metrics_present": (not phase_uses_model) or bool(model_windows),
+            "tick_p95_below_50ms": worst_tick_p95 < 50000,
+            "tick_p99_below_100ms": worst_tick_p99 < 100000,
+            "tick_sample_overwrites_zero": max_tick_overwritten == 0,
+            "handler_exceptions_zero": (not phase_uses_model) or (bool(model_windows) and cumulative_handler_exceptions == 0),
+            "provider_failures_zero": (not phase_uses_model) or (bool(model_windows) and cumulative_model_failures == 0),
+            "request_queue_empty_at_last_sample": (not phase_uses_model) or (bool(model_windows) and latest_model.get("queue_depth", 0) == 0),
+            "request_queue_depth_max": max_queue_depth,
+            "advisory_inbox_empty_at_last_sample": (not phase_uses_model) or (bool(model_windows) and latest_model.get("advisory_depth", 0) == 0),
+            "advisory_inbox_depth_max": max_advisory_depth,
+            "result_mailbox_drops_zero": (not phase_uses_model) or (bool(model_windows) and cumulative_result_drops == 0),
+            "advisory_drops_zero": (not phase_uses_model) or (bool(model_windows) and cumulative_advisory_drops == 0),
         },
     }
 
