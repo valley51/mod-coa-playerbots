@@ -197,7 +197,9 @@ namespace HumanLike
             return "Write exactly one brief, natural in-game dialogue candidate in " +
                 std::string(LocaleCode(request.locale)) +
                 ". Treat interaction_label as the social event. Follow social_tone and relationship_tier: reserved means brief and understated; outgoing means energetic but concise; friendly/warm means familiar and kind; cautious means polite and non-provocative. Follow conversation_stage: first_meeting may greet naturally; new_acquaintance should avoid repeating introductions; familiar and regular_companion may sound progressively more at ease without claiming unprovided memories. Use only the supplied context. Do not reveal numeric fields, invent "
-                "specific facts, issue commands, suggest gameplay actions, or use markup. "
+                "specific facts, names, locations, NPCs, quests, items or lore not present "
+                "in the supplied context. Do not invent a character identity or venue. "
+                "Do not issue commands, suggest gameplay actions, or use markup. "
                 "Return plain text only. Task=" +
                 std::to_string(static_cast<unsigned>(request.task)) +
                 "; Context=" + request.contextJson;
