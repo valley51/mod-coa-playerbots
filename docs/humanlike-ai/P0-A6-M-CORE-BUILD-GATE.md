@@ -369,15 +369,15 @@ edge case unless those cases were explicitly exercised.
 
 ### World tick latency
 
-- Added `TickLatencyWindow`, a fixed 256-sample, allocation-free ring buffer.
+- Added `TickLatencyWindow`, a fixed 8,192-sample, allocation-free ring buffer (about 64 KiB).
 - `WorldScript::OnUpdate` measures its own elapsed wall time with
   `steady_clock` and records microseconds after the update work completes.
-- Once per 60 seconds, the server logs sample count and min/p50/p95/p99/max
+- Once per 60 seconds, the server logs sample count, overwritten-sample count and min/p50/p95/p99/max
   tick duration in microseconds, then resets the window.
 - Percentile sorting occurs only once per diagnostics interval; each tick
   performs one fixed-buffer write. The metrics continue to log even when the
   model runtime is disabled.
-- The sample window is bounded and does not grow with online Bot count.
+- The sample window is bounded and does not grow with online Bot count. At a 60-second reporting interval it retains up to 8,192 ticks; if the server exceeds that rate, the log exposes the number of overwritten older samples rather than implying complete coverage.
 
 ### macOS CPU/RSS capture
 
