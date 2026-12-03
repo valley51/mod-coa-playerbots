@@ -63,41 +63,116 @@ built and a working CoA repack (auth DB, characters DB, world DB, a
 ### 1. Register the module with the core
 
 The module source lives at `mod-coa-playerbots/module/src` in this repo. The
-core build expects it under `azerothcore-wotlk-coa/modules/mod-coa-playerbots/src`
-— either clone this repo there directly, or (the workflow this project
-actually uses day to day, since the two live in separate git repos) mirror
-the files across after every edit:
+core build expects it under
+`azerothcore-wotlk-coa/modules/mod-coa-playerbots/src`. The source tree
+contains nested directories (`humanlike/`, `world/`, `engine/`, etc.), so
+a root-only `cp *.h/*.cpp` command silently omits required files.
+
+Use the repository's recursive, non-destructive mirror utility after every
+module source edit:
 
 ```bash
-cp mod-coa-playerbots/module/src/*.h  azerothcore-wotlk-coa/modules/mod-coa-playerbots/src/
-cp mod-coa-playerbots/module/src/*.cpp azerothcore-wotlk-coa/modules/mod-coa-playerbots/src/
+python mod-coa-playerbots/tools/mirror_coa_module.py --core-root azerothcore-wotlk-coa
+# Verify the mirror without changing it:
+python mod-coa-playerbots/tools/mirror_coa_module.py --core-root azerothcore-wotlk-coa --check
 ```
 
-CMake picks up any file already present under `modules/mod-coa-playerbots/src`
-automatically on the next configure — no `CMakeLists.txt` changes needed for
-a new `.cpp`/`.h` pair using the existing naming pattern.
+The utility preserves subdirectories, copies C++ source/header files, never
+deletes destination files, and reports whether the mirror is stale. CMake
+auto-discovers files under `modules/<name>/src`, but you must re-run CMake
+configure after adding a new source file.
 
-### 2. Build
+Before compiling, check the target core's required API patches:
 
-From the core checkout, run whatever CMake+Ninja build you normally use for
-`azerothcore-wotlk-coa` (this project's own dev loop uses a `build2.bat` that
-calls `vcvarsall.bat x64` then `cmake --build` against the existing
-`build/` directory — reuse that if you already have one). A clean rebuild of
-just this module after a source edit takes well under a minute; only the
-first full-core build is slow.
+```bash
+# Dry-run the narrow AscensionClassService bridge patch:
+python mod-coa-playerbots/tools/apply_coa_core_bridge.py --core-root azerothcore-wotlk-coa
+# Apply only after reviewing the target checkout:
+python mod-coa-playerbots/tools/apply_coa_core_bridge.py --core-root azerothcore-wotlk-coa --apply
 
-The build produces `build/bin/worldserver.exe`. **This module does need a
-handful of small core patches** (a bot is a real `Player`/`WorldSession`
-with a null socket, which needs a few private-member/module-visibility
-holes opened in core that a normal module can't make on its own) — see
-[`docs/core-patches.md`](docs/core-patches.md) for the exact files, why each
-one is needed, and — importantly — which ones are still sitting as
-**uncommitted** working-tree changes in the core checkout rather than real
-commits. Apply/verify those before assuming a fresh core checkout will
-support bots at all. See [`docs/architecture.md`](docs/architecture.md) for
-why this small-patch approach was chosen over a pure-module-only design.
+# Verify all required core APIs and the recursive module mirror:
+python mod-coa-playerbots/tools/check_coa_core_prereqs.py --core-root azerothcore-wotlk-coa
+```
+
+The preflight intentionally fails when historical module-specific core changes
+(such as Guild/LFG/petition hooks) are absent. Reconcile those against the
+exact core checkout's existing diff; do not blindly replay the historical
+patch table in `docs/core-patches.md`.
+
+### 2. Build on macOS
+
+macOS is the primary development environment for this project. Use Apple
+Clang with CMake and Ninja; Windows is only a separate CI compatibility
+target and is not required for the development workflow.
+
+Install the build tools:
+
+```bash
+xcode-select --install
+brew install cmake ninja pkg-config openssl readline
+```
+
+From the CoA core checkout, first confirm the module mirror and core APIs:
+
+```bash
+python3 ../mod-coa-playerbots/tools/mirror_coa_module.py --core-root .
+python3 ../mod-coa-playerbots/tools/mirror_coa_module.py --core-root . --check
+python3 ../mod-coa-playerbots/tools/check_coa_core_prereqs.py --core-root .
+```
+
+If the preflight reports missing core APIs, reconcile those changes against
+the exact core checkout before building. Do not blindly apply historical
+patches or overwrite existing local changes. The Ascension bridge helper is
+available as a dry-run first:
+
+```bash
+python3 ../mod-coa-playerbots/tools/apply_coa_core_bridge.py --core-root .
+# Only after reviewing the dry-run and the core working tree:
+python3 ../mod-coa-playerbots/tools/apply_coa_core_bridge.py --core-root . --apply
+```
+
+Configure and build with Apple Clang:
+
+```bash
+cmake -S . -B build -G Ninja \
+  -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DCMAKE_C_COMPILER=clang \
+  -DCMAKE_CXX_COMPILER=clang++
+
+cmake --build build --target worldserver --parallel 8
+```
+
+For an incremental rebuild after a module edit:
+
+```bash
+python3 ../mod-coa-playerbots/tools/mirror_coa_module.py --core-root .
+python3 ../mod-coa-playerbots/tools/mirror_coa_module.py --core-root . --check
+cmake --build build --target worldserver --parallel 8
+```
+
+If a new source file was added, rerun the CMake configure command before
+building. For an Apple Silicon Mac, CMake normally selects the native
+architecture automatically; do not mix arm64 and x86_64 dependencies in the
+same build tree. Keep separate build directories if you intentionally need
+both architectures.
+
+The build output is normally `build/bin/worldserver` (without the Windows
+`.exe` suffix). Use LLDB for local debugging. Record the exact CoA core
+HEAD, core working-tree diff, `clang++ --version`, CMake cache options,
+and the first compiler/linker diagnostic when reporting a failure.
+
+The module requires several small core patches because bots use real
+`Player`/`WorldSession` objects with null sockets. See
+[`docs/core-patches.md`](docs/core-patches.md) and the P0-A6-M build gate.
+Do not assume that passing standalone tests proves the full worldserver
+build is successful.
 
 ### 3. Deploy the binary and config
+
+The PowerShell examples below are specifically for deploying to a Windows
+CoA repack. They are not part of the macOS development/build workflow above.
+For a macOS-hosted server, use the generated `build/bin/worldserver` and
+the config/database paths from that macOS core checkout instead.
 
 ```powershell
 Copy-Item -Path "<core-checkout>\build\bin\worldserver.exe" `
