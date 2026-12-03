@@ -43,7 +43,7 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
     def test_resource_csv_rejects_non_finite_samples(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "bad.csv"
-            path.write_text("elapsed_s,cpu_pct,rss_mb\\n1,nan,100\\n", encoding="utf-8")
+            path.write_text("elapsed_s,cpu_pct,rss_mb\n1,nan,100\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "invalid CPU/RSS"):
                 parse_resource_csv(path)
     def test_report_flags_missing_logs_and_exceptions(self):
@@ -64,9 +64,9 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
 
     def test_report_uses_worst_window_and_cumulative_counters(self):
         log = (
-            "[INFO] World tick latency (last 8192 samples, overwritten=0): min=1us p50=2us p95=10000us p99=20000us max=30000us\\n"
-            "[INFO] World tick latency (last 8192 samples, overwritten=2): min=1us p50=2us p95=60000us p99=120000us max=150000us\\n"
-            "[INFO] HumanLike model metrics: queue_depth=0, failures=0, result_mailbox_dropped=0, handler_exceptions=0, advisory_depth=0, advisory_dropped_full=0, advisory_expired=0, advisory_rejected=0\\n"
+            "[INFO] World tick latency (last 8192 samples, overwritten=0): min=1us p50=2us p95=10000us p99=20000us max=30000us\n"
+            "[INFO] World tick latency (last 8192 samples, overwritten=2): min=1us p50=2us p95=60000us p99=120000us max=150000us\n"
+            "[INFO] HumanLike model metrics: queue_depth=0, failures=0, result_mailbox_dropped=0, handler_exceptions=0, advisory_depth=0, advisory_dropped_full=0, advisory_expired=0, advisory_rejected=0\n"
             "[INFO] HumanLike model metrics: queue_depth=2, failures=1, result_mailbox_dropped=1, handler_exceptions=1, advisory_depth=3, advisory_dropped_full=0, advisory_expired=1, advisory_rejected=0"
         )
         report = build_report(log, {"cpu_p95_pct": 20.0, "rss_p95_mb": 100.0}, 10, "A3-social")
