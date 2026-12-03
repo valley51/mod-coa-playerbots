@@ -344,3 +344,23 @@ context. A regression assertion checks that this grounding instruction is
 present in the serialized prompt. This is a model instruction, not a formal
 guarantee; controlled in-game evaluation must still check for hallucinated
 lore and unsupported claims.
+
+## P0-A6-M5 — user-confirmed in-game social chat test
+
+The user confirmed that the controlled in-game test is normal. Record M5 as
+user-confirmed PASS for the tested setup. This confirms the tested live
+WorldScript/PlayerScript party-chat path, but does not by itself establish
+large-scale concurrency capacity or cover every disconnect/combat/map-change
+edge case unless those cases were explicitly exercised.
+
+## P0-A6-M6 — bounded social intake burst regression
+
+- Extended `humanlike_social_chat_pending_queue_tests.cpp` to fill the
+  1,024-item pending chat queue, verify the next item is rejected, confirm
+  `DroppedFull()==1`, and verify Forget/Clear reduce the queue without
+  exceeding capacity.
+- This is a deterministic queue-capacity regression test, not a live 1,024
+  player or 1,024 Bot server stress test.
+- Existing `humanlike_model_worker_tests.cpp` separately submits 1,000
+  unique synthetic Bot requests to a fixed four-worker pool and verifies
+  concurrency never exceeds four. This uses a fast fake provider, not Ollama.
