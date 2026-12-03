@@ -24,15 +24,28 @@ int main()
     assert(snapshot.p99Us == 9900);
     assert(snapshot.maxUs == 10000);
 
-    // Ring wraps at fixed capacity and retains only the newest 256 samples.
-    for (std::uint64_t value = 101; value <= 400; ++value)
+    // A full 60-second window at up to ~136 ticks/sec fits without overwrite.
+    for (std::uint64_t value = 101; value <= 8000; ++value)
         window.Add(value * 100);
-    assert(window.Size() == TickLatencyWindow::CAPACITY);
+    assert(window.Size() == 8000);
 
     snapshot = window.Snapshot();
+    assert(snapshot.samples == 8000);
+    assert(snapshot.overwritten == 0);
+    assert(snapshot.minUs == 100);
+    assert(snapshot.maxUs == 800000);
+    assert(snapshot.p99Us <= snapshot.maxUs);
+    assert(snapshot.p50Us >= snapshot.minUs);
+
+    // Ring wraps at fixed capacity and exposes the number of discarded old samples.
+    for (std::uint64_t value = 8001; value <= 10000; ++value)
+        window.Add(value * 100);
+    assert(window.Size() == TickLatencyWindow::CAPACITY);
+    snapshot = window.Snapshot();
     assert(snapshot.samples == TickLatencyWindow::CAPACITY);
-    assert(snapshot.minUs == 14500);  // sample 145 is the oldest retained
-    assert(snapshot.maxUs == 40000);
+    assert(snapshot.overwritten == 1808);
+    assert(snapshot.minUs == 180900); // sample 1809 is the oldest retained
+    assert(snapshot.maxUs == 1000000);
     assert(snapshot.p99Us <= snapshot.maxUs);
     assert(snapshot.p50Us >= snapshot.minUs);
 
