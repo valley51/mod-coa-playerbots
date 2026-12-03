@@ -5,6 +5,7 @@
 #include "BotWorldBehavior.h"
 #include "WorldBrain.h"
 #include "humanlike/MemoryLedger.h"
+#include "humanlike/TickLatencyWindow.h"
 #include "humanlike/ModelRuntime.h"
 #include "humanlike/LocalModelHttpTransport.h"
 #include "humanlike/LocalModelProvider.h"
@@ -36,6 +37,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <chrono>
 #include <memory>
 #include <string>
 #include <utility>
@@ -338,23 +340,23 @@ public:
 
     void OnUpdate(uint32 diff) override
     {
+        auto const tickStarted = std::chrono::steady_clock::now();
         CoaTraining::Update(diff);
         sBotMgr->Update(diff);
         HumanLike::GlobalModelRuntime().Update(HumanLike::ModelWorkerPool::NowMs(), 32);
         ProcessPendingHumanChatResponses();
-        UpdateHumanLikeModelDiagnostics(diff);
         HumanLike::GlobalMemoryLedger().Update(diff);
+
+        auto const tickElapsedUs = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - tickStarted).count();
+        _worldTickLatency.Add(static_cast<std::uint64_t>(
+            std::max<std::int64_t>(0, tickElapsedUs)));
+        UpdateHumanLikeModelDiagnostics(diff);
     }
 
 private:
     void UpdateHumanLikeModelDiagnostics(uint32 diff)
     {
-        if (!HumanLike::GlobalModelRuntime().IsEnabled())
-        {
-            _modelDiagnosticsElapsedMs = 0;
-            return;
-        }
-
         constexpr uint32 DIAGNOSTICS_INTERVAL_MS = 60000;
         _modelDiagnosticsElapsedMs = std::min<uint32>(
             DIAGNOSTICS_INTERVAL_MS,
@@ -362,6 +364,15 @@ private:
         if (_modelDiagnosticsElapsedMs < DIAGNOSTICS_INTERVAL_MS)
             return;
         _modelDiagnosticsElapsedMs = 0;
+
+        HumanLike::TickLatencySnapshot const tick = _worldTickLatency.Snapshot();
+        LOG_INFO("module.coa-playerbots",
+            "World tick latency (last {} samples): min={}us p50={}us p95={}us p99={}us max={}us",
+            tick.samples, tick.minUs, tick.p50Us, tick.p95Us, tick.p99Us, tick.maxUs);
+        _worldTickLatency.Clear();
+
+        if (!HumanLike::GlobalModelRuntime().IsEnabled())
+            return;
 
         HumanLike::ModelRuntimeMetrics const metrics =
             HumanLike::GlobalModelRuntime().Metrics();
@@ -388,6 +399,7 @@ private:
     }
 
     uint32 _modelDiagnosticsElapsedMs = 0;
+    HumanLike::TickLatencyWindow _worldTickLatency;
 
 public:
 
