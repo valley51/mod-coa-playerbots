@@ -429,3 +429,31 @@ establish the no-Bot baseline on the same Mac first:
 M6-A is not marked passed until the user runs the 10-Bot live realm protocol
 and shares the actual server diagnostics plus the resource CSV summary.
 CI percentile-window and sampler tests are synthetic only.
+
+### Unified M6 load report
+
+Added `tools/analyze_worldserver_load.py` to combine the worldserver log's
+60-second tick/model metric windows with the CPU/RSS CSV. It produces one
+JSON artifact per phase and flags the provisional p95/p99, provider failure
+and handler-exception checks. It does not invent missing log metrics: absent
+tick/model windows are explicitly marked false.
+
+Example after each 10-minute phase:
+
+```bash
+python3 tools/capture_worldserver_resources.py \
+  --pid "$WORLD_PID" --duration 600 --interval 1 \
+  --output artifacts/m6-a1-resources.csv
+
+python3 tools/analyze_worldserver_load.py \
+  --log /path/to/worldserver.log \
+  --resources artifacts/m6-a1-resources.csv \
+  --bots 10 --phase A1-no-model \
+  --output artifacts/m6-a1-report.json
+```
+
+Repeat with phase labels `A2-model` and `A3-social`. Preserve all three CSV
+and JSON files so the same-host baseline can be compared against model/runtime
+and social-chat overhead. The report parser is deterministic and covered by
+Linux, macOS and Windows CI; actual process/server measurements still come
+only from the user's Mac test realm.
