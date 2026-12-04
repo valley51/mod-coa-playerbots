@@ -42,7 +42,7 @@ def read_process(pid: int) -> tuple[int, int]:
     return cpu_ticks, rss_kb * 1024
 
 
-def cgroup_v2_values(pid: int) -> tuple[int | None, int | None]:
+def cgroup_v2_values(pid: int, cgroup_root: Path = Path("/sys/fs/cgroup")) -> tuple[int | None, int | None]:
     """Return (memory.current bytes, memory.max bytes); None if v2 unavailable."""
     try:
         entries = (PROC / str(pid) / "cgroup").read_text(encoding="ascii").splitlines()
@@ -51,7 +51,7 @@ def cgroup_v2_values(pid: int) -> tuple[int | None, int | None]:
     relative = next((line.split("::", 1)[1] for line in entries if "::" in line), None)
     if relative is None:
         return None, None
-    root = Path("/sys/fs/cgroup") / relative.lstrip("/")
+    root = cgroup_root / relative.lstrip("/")
     try:
         current_text = (root / "memory.current").read_text().strip()
         max_text = (root / "memory.max").read_text().strip()
