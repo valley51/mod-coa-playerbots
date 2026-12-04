@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""Run one controlled Linux load-observation phase and emit JSON + Markdown.
+
+This tool does not create Bots or generate traffic. It validates the selected
+phase configuration, snapshots the existing worldserver log, samples process
+resources, then analyzes only the log bytes appended during that capture.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools.capture_worldserver_resources_linux import capture
+from tools.linux_load_preflight import run_preflight
+from tools.analyze_worldserver_load import build_report, parse_resource_csv
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def render_markdown(report: dict) -> str:
+    checks = report["checks"]
+    lines = [
+        f"# Worldserver load report — {report['phase']}",
+        "",
+        f"- Acceptance: **{'PASS' if report['acceptance_pass'] else 'FAIL'}**",
+        f"- Bot count: {report['online_bots']}",
+        f"- Commit: `{report.get('commit_sha') or 'not supplied'}`",
+        f"- CoA core commit: `{report.get('core_sha') or 'not supplied'}`",
+        f"- Host: {report['host'].get('cpu_model', 'unknown')} / "
+        f"{report['host'].get('logical_cpus', 'unknown')} logical CPUs",
+        f"- Kernel: {report['host'].get('kernel', platform.release())}",
+        "",
+        "## Resource metrics",
+        "",
+        "| Metric | Value |",
+        "|---|---:|",
+    ]
+    for key, value in report["resource"].items():
+        lines.append(f"| {key} | {value} |")
+    lines += [
+        "",
+        "## WorldScript metrics",
+        "",
+        f"- Windows: {report['tick_summary']['windows']}",
+        f"- Worst P95: {report['tick_summary']['worst_p95_us']} µs",
+        f"- Worst P99: {report['tick_summary']['worst_p99_us']} µs",
+        f"- Overwritten samples: {report['tick_summary']['overwritten_samples_total']}",
+        "",
+        "## Model metrics",
+        "",
+        f"- Windows: {report['model_summary']['windows']}",
+        f"- Provider failures: {report['model_summary']['provider_failures']}",
+        f"- Handler exceptions: {report['model_summary']['handler_exceptions']}",
+        f"- Max request queue depth: {report['model_summary']['max_request_queue_depth']}",
+        f"- Max advisory inbox depth: {report['model_summary']['max_advisory_inbox_depth']}",
+        f"- Result mailbox drops: {report['model_summary']['result_mailbox_drops']}",
+        f"- Advisory drops: {report['model_summary']['advisory_drops']}",
+        "",
+        "## Acceptance checks",
+        "",
+        "| Check | Result |",
+        "|---|---|",
+    ]
+    for key, value in checks.items():
+        lines.append(f"| {key} | {'PASS' if value else 'FAIL'} |")
+    lines += [
+        "",
+        "## Evidence",
+        "",
+        f"- Resource CSV: `{report['artifacts']['resources']}`",
+        f"- Worldserver log slice: `{report['artifacts']['log_slice']}`",
+        f"- Preflight: `{report['artifacts']['preflight']}`",
+        "",
+        "This report is based on one Linux observation phase. It does not establish capacity beyond the measured Bot count.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
+              bots: int, duration: int, interval: float, output_dir: Path,
+              ollama_url: str, baseline_report: Path | None,
+              commit_sha: str | None, core_sha: str | None) -> dict:
+    if not sys.platform.startswith("linux"):
+        raise RuntimeError("live load phases are Linux-only; no Mac/Windows sampling is permitted")
+    if bots < 1:
+        raise ValueError("Bot count must be at least 1")
+    if phase == "A1-no-model" and baseline_report is not None:
+        raise ValueError("A1 must not use a baseline report")
+    if phase != "A1-no-model" and baseline_report is None:
+        raise ValueError("A2/A3 require the same-host A1 --baseline-report")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    preflight_path = output_dir / f"{phase}-preflight.json"
+    resource_path = output_dir / f"{phase}-resources.csv"
+    log_slice_path = output_dir / f"{phase}-worldserver.log"
+    report_path = output_dir / f"{phase}-report.json"
+    markdown_path = output_dir / f"{phase}-report.md"
+
+    preflight = run_preflight(pid, log_path, config_path, phase, ollama_url)
+    preflight_path.write_text(json.dumps(preflight, indent=2) + "\n", encoding="utf-8")
+
+    # Keep the original inode open, so a log rotation during sampling does not
+    # silently redirect the evidence window to a different file.
+    with log_path.open("rb") as log_stream:
+        log_stream.seek(0, os.SEEK_END)
+        initial_offset = log_stream.tell()
+        capture_summary = capture(pid, duration, interval, resource_path)
+        log_stream.seek(initial_offset)
+        appended_log = log_stream.read()
+    log_text = appended_log.decode("utf-8", errors="replace")
+    log_slice_path.write_text(log_text, encoding="utf-8")
+
+    resources = parse_resource_csv(resource_path)
+    report = build_report(log_text, resources, bots, phase)
+    report["host"] = preflight["host"]
+    report["platform"] = preflight["platform"]
+    report["phase_config"] = preflight["phase_config"]
+    report["ollama"] = preflight["ollama"]
+    report["commit_sha"] = commit_sha
+    report["core_sha"] = core_sha
+    report["config_sha256"] = sha256_file(config_path)
+    report["capture"] = {
+        "duration_requested_s": duration,
+        "duration_observed_s": capture_summary["duration_s"],
+        "samples": capture_summary["samples"],
+        "interval_s": interval,
+        "live_load_started_by_tool": False,
+    }
+    report["artifacts"] = {
+        "resources": str(resource_path),
+        "log_slice": str(log_slice_path),
+        "preflight": str(preflight_path),
+    }
+
+    report["checks"]["minimum_tick_windows_present"] = len(report["tick_windows"]) >= 3
+    if phase == "A1-no-model":
+        report["checks"]["baseline_comparison_valid"] = True
+    else:
+        baseline = json.loads(baseline_report.read_text(encoding="utf-8"))
+        if baseline.get("phase") != "A1-no-model":
+            raise ValueError("baseline report phase must be A1-no-model")
+        if baseline.get("online_bots") != bots:
+            raise ValueError("baseline Bot count must match current phase Bot count")
+        baseline_host = baseline.get("host", {})
+        current_host = preflight["host"]
+        if (baseline_host.get("cpu_model") != current_host.get("cpu_model")
+                or baseline_host.get("logical_cpus") != current_host.get("logical_cpus")):
+            raise ValueError("A1 baseline host CPU identity/logical CPU count does not match")
+        baseline_p95 = baseline.get("tick_summary", {}).get("worst_p95_us")
+        current_p95 = report["tick_summary"]["worst_p95_us"]
+        regression = ((current_p95 / baseline_p95) - 1.0) * 100.0 if isinstance(baseline_p95, (int, float)) and baseline_p95 > 0 else None
+        report["baseline_comparison"] = {
+            "phase": baseline.get("phase"),
+            "tick_p95_regression_pct": regression,
+            "cpu_p95_delta_pct_points": resources.get("cpu_p95_pct", 0) - baseline.get("resource", {}).get("cpu_p95_pct", 0),
+            "rss_p95_delta_mb": resources.get("rss_p95_mb", 0) - baseline.get("resource", {}).get("rss_p95_mb", 0),
+        }
+        report["checks"]["tick_p95_regression_below_20pct"] = regression is not None and regression <= 20.0
+        report["checks"]["baseline_comparison_valid"] = True
+
+    report["acceptance_pass"] = all(
+        value for value in report["checks"].values() if isinstance(value, bool)
+    )
+    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    markdown_path.write_text(render_markdown(report), encoding="utf-8")
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pid", type=int, required=True)
+    parser.add_argument("--log", type=Path, required=True)
+    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--phase", choices=("A1-no-model", "A2-model", "A3-social"), required=True)
+    parser.add_argument("--bots", type=int, required=True, help="actual online Bot count; never inferred")
+    parser.add_argument("--duration", type=int, default=600)
+    parser.add_argument("--interval", type=float, default=1.0)
+    parser.add_argument("--output-dir", type=Path, default=Path("artifacts/linux-m6"))
+    parser.add_argument("--ollama-url", default="http://127.0.0.1:11434")
+    parser.add_argument("--baseline-report", type=Path)
+    parser.add_argument("--commit-sha")
+    parser.add_argument("--core-sha")
+    args = parser.parse_args()
+    try:
+        report = run_phase(
+            pid=args.pid, log_path=args.log, config_path=args.config, phase=args.phase,
+            bots=args.bots, duration=args.duration, interval=args.interval,
+            output_dir=args.output_dir, ollama_url=args.ollama_url,
+            baseline_report=args.baseline_report, commit_sha=args.commit_sha,
+            core_sha=args.core_sha,
+        )
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
+        print(f"LINUX_LOAD_PHASE=FAIL: {exc}", file=sys.stderr)
+        return 1
+    print(f"LINUX_LOAD_PHASE={'PASS' if report['acceptance_pass'] else 'FAIL'}")
+    print(f"phase={report['phase']}")
+    print(f"bots={report['online_bots']}")
+    print(f"json={args.output_dir / (args.phase + '-report.json')}")
+    print(f"markdown={args.output_dir / (args.phase + '-report.md')}")
+    return 0 if report["acceptance_pass"] else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
