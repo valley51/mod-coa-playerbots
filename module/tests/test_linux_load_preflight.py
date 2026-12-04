@@ -54,6 +54,20 @@ class LinuxLoadPreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected 1"):
             preflight.validate_phase_config(values, "A2-model")
 
+    def test_ollama_preflight_uses_configured_loopback_port(self):
+        self.assertEqual(
+            preflight.ollama_base_url("http://127.0.0.1:11435/api/generate"),
+            "http://127.0.0.1:11435",
+        )
+        self.assertEqual(
+            preflight.ollama_base_url("http://localhost:11436/api/generate"),
+            "http://localhost:11436",
+        )
+
+    def test_ollama_preflight_rejects_non_loopback_endpoint(self):
+        with self.assertRaisesRegex(ValueError, "loopback HTTP"):
+            preflight.ollama_base_url("http://192.168.1.20:11434/api/generate")
+
     def test_config_parser_ignores_comments(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "worldserver.conf"
