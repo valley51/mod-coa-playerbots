@@ -39,7 +39,8 @@ def git_value(root: Path, *args: str) -> str:
 def inspect_elf(binary: Path) -> dict[str, object]:
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise ValueError(f"worldserver binary is missing or not executable: {binary}")
-    data = binary.read_bytes()[:64]
+    with binary.open("rb") as stream:
+        data = stream.read(64)
     if len(data) < 20 or data[:4] != b"\\x7fELF":
         raise ValueError("worldserver artifact is not an ELF executable")
     elf_class = data[4]
