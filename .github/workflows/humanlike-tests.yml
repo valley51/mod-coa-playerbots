@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - feature/humanlike-ai-p0-a
+      - feature/humanlike-ai-p0-a6-d-local-provider
 
 permissions:
   contents: read
