@@ -21,7 +21,7 @@ HOST = {"pid": 123, "cpu_model": "Test CPU", "logical_cpus": 8, "kernel": "test-
 def tick_line(p95: int = 10000) -> str:
     return (
         "[INFO] Bot WorldScript update latency (last 8192 samples, overwritten=0): "
-        f"min=100us p50=2000us p95={p95}us p99=20000us max=30000us\n"
+        f"min=100us p50=2000us p95={p95}us p99=20000us max=30000us online_bots=10\n"
     )
 
 
