@@ -60,6 +60,11 @@ class LinuxLoadPreflightTests(unittest.TestCase):
             preflight.CONFIG_KEYS["social_enabled"]: "true",
             preflight.CONFIG_KEYS["workers"]: "4",
             preflight.CONFIG_KEYS["model_name"]: "llama3.2:3b",
+            preflight.CONFIG_KEYS["bots_enabled"]: "true",
+            preflight.CONFIG_KEYS["spawn_auto_login"]: "true",
+            preflight.CONFIG_KEYS["spawn_max_count"]: "1000",
+            preflight.CONFIG_KEYS["spawn_batch_size"]: "5",
+            preflight.CONFIG_KEYS["spawn_batch_interval_ms"]: "500",
         }
         result = preflight.validate_phase_config(values, "L3-250")
         self.assertTrue(result["model_enabled"])
@@ -76,12 +81,32 @@ class LinuxLoadPreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected 1..4"):
             preflight.validate_phase_config(values, "L3-500")
 
+    def test_l3_rejects_unsafe_spawn_batch_size(self):
+        values = {
+            preflight.CONFIG_KEYS["model_enabled"]: "true",
+            preflight.CONFIG_KEYS["social_enabled"]: "true",
+            preflight.CONFIG_KEYS["workers"]: "2",
+            preflight.CONFIG_KEYS["model_name"]: "llama3.2:3b",
+            preflight.CONFIG_KEYS["bots_enabled"]: "true",
+            preflight.CONFIG_KEYS["spawn_auto_login"]: "true",
+            preflight.CONFIG_KEYS["spawn_max_count"]: "1000",
+            preflight.CONFIG_KEYS["spawn_batch_size"]: "100",
+            preflight.CONFIG_KEYS["spawn_batch_interval_ms"]: "100",
+        }
+        with self.assertRaisesRegex(ValueError, "BatchSize"):
+            preflight.validate_phase_config(values, "L3-250")
+
     def test_l3_rejects_social_chat_disabled(self):
         values = {
             preflight.CONFIG_KEYS["model_enabled"]: "true",
             preflight.CONFIG_KEYS["social_enabled"]: "false",
             preflight.CONFIG_KEYS["workers"]: "2",
             preflight.CONFIG_KEYS["model_name"]: "llama3.2:3b",
+            preflight.CONFIG_KEYS["bots_enabled"]: "true",
+            preflight.CONFIG_KEYS["spawn_auto_login"]: "true",
+            preflight.CONFIG_KEYS["spawn_max_count"]: "1000",
+            preflight.CONFIG_KEYS["spawn_batch_size"]: "5",
+            preflight.CONFIG_KEYS["spawn_batch_interval_ms"]: "500",
         }
         with self.assertRaisesRegex(ValueError, "conflicts with L3-250"):
             preflight.validate_phase_config(values, "L3-250")
