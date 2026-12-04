@@ -38,7 +38,7 @@ The preflight checks:
 - Linux platform, Python version, target PID and executable name (`worldserver`).
 - Readable worldserver log and selected config file.
 - Phase-specific model/social toggles and worker count.
-- For A2/A3 only, loopback Ollama `/api/tags` reachability and configured model presence.
+- For A2/A3 only, loopback Ollama `/api/tags` reachability and configured model presence; the port is derived from `CoaBots.HumanLike.Model.Endpoint` unless an explicit loopback override is supplied.
 - Host CPU, RAM, kernel, process RSS and cgroup-v2 visibility.
 
 Example for A1:
