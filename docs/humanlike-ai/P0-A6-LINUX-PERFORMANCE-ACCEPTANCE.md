@@ -41,7 +41,7 @@ Before any L1 Bot test, run the read-only deployment preflight on the designated
 - Safe initial config: `CoaBots.Enable=1`, model runtime disabled, SocialChat disabled.
 - Core/module worktree status and the resolved artifact paths.
 
-It does not start or stop worldserver, restart services, change config, create Bots, or generate traffic. It records the worldserver binary SHA-256 so the exact artifact can be tied to later phase evidence. A PASS means the deployment artifacts are structurally ready for a controlled server start; it is not a full-build proof or a performance result.
+It does not start or stop worldserver, restart services, change config, create Bots, or generate traffic. It records the worldserver binary SHA-256 plus tracked-diff and untracked-file fingerprints for both core and module worktrees. This preserves provenance when required CoA API patches exist locally but have not been committed, instead of silently treating the Git HEAD as the entire source state. A PASS means the deployment artifacts are structurally ready for a controlled server start; it is not a full-build proof or a performance result.
 
 Example:
 
