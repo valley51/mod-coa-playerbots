@@ -122,7 +122,11 @@ class LinuxLoadPhaseRunnerTests(unittest.TestCase):
                         "[INFO] HumanLike model metrics: workers=1/1 active=0, queue_depth=0, "
                         "failures=0, handler_exceptions=0, result_mailbox_dropped=0, "
                         "advisory_depth=0, advisory_dropped_full=0, advisory_expired=0, "
-                        "advisory_rejected=0\\n"
+                        "advisory_rejected=0, queue_wait_samples=3, queue_wait_p50_us=100, "
+                        "queue_wait_p95_us=200, queue_wait_p99_us=300, provider_latency_samples=3, "
+                        "provider_latency_p50_us=500, provider_latency_p95_us=1000, "
+                        "provider_latency_p99_us=1500, end_to_end_samples=3, "
+                        "end_to_end_p50_us=600, end_to_end_p95_us=1200, end_to_end_p99_us=1800\\n"
                     )
                     stream.write(model_line * 3)
                 return result
