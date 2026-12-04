@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -67,6 +68,14 @@ def inspect_elf(binary: Path) -> dict[str, object]:
         "host_arch": host_arch,
         "size_bytes": binary.stat().st_size,
     }
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def inspect_dynamic_dependencies(binary: Path) -> dict[str, object]:
@@ -152,7 +161,7 @@ def run_preflight(core_root: Path, module_root: Path, binary: Path,
         "module_sha": module_sha,
         "core_worktree_status": git_value(core_root, "status", "--short"),
         "module_worktree_status": git_value(module_root, "status", "--short"),
-        "worldserver": elf,
+        "worldserver": {**elf, "sha256": sha256_file(binary)},
         "dynamic_dependencies": dependencies,
         "config": str(config),
         "config_values": config_values,
