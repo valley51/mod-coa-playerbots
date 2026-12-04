@@ -78,7 +78,11 @@ def render_markdown(report: dict) -> str:
         "|---|---|",
     ]
     for key, value in checks.items():
-        lines.append(f"| {key} | {'PASS' if value else 'FAIL'} |")
+        if report["phase"] == "A1-no-model" and key in {"model_metrics_present", "model_metrics_required"}:
+            rendered = "N/A (expected for A1)"
+        else:
+            rendered = "PASS" if value else "FAIL"
+        lines.append(f"| {key} | {rendered} |")
     lines += [
         "",
         "## Evidence",
