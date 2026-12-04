@@ -109,7 +109,7 @@ def render_markdown(report: dict) -> str:
 
 def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
               bots: int, duration: int, interval: float, output_dir: Path,
-              ollama_url: str, baseline_report: Path | None,
+              ollama_url: str | None, baseline_report: Path | None,
               commit_sha: str | None, core_sha: str | None) -> dict:
     if not sys.platform.startswith("linux"):
         raise RuntimeError("live load phases are Linux-only; no Mac/Windows sampling is permitted")
@@ -236,7 +236,7 @@ def main() -> int:
     parser.add_argument("--duration", type=int, default=600)
     parser.add_argument("--interval", type=float, default=1.0)
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts/linux-m6"))
-    parser.add_argument("--ollama-url", default="http://127.0.0.1:11434")
+    parser.add_argument("--ollama-url", help="optional loopback Ollama base URL override; defaults to configured Model.Endpoint")
     parser.add_argument("--baseline-report", type=Path)
     parser.add_argument("--commit-sha")
     parser.add_argument("--core-sha")
