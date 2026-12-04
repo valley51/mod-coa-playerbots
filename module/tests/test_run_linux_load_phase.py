@@ -130,6 +130,8 @@ class LinuxLoadPhaseRunnerTests(unittest.TestCase):
             baseline.write_text(json.dumps({
                 "phase": "A1-no-model", "online_bots": 9, "host": HOST,
             }), encoding="utf-8")
+            (root / "log").write_text("", encoding="utf-8")
+            (root / "config").write_text("config", encoding="utf-8")
             with patch.object(runner.sys, "platform", "linux"):
                 with patch.object(runner, "run_preflight", return_value={
                     "host": HOST, "platform": "Linux-test", "phase_config": {},
