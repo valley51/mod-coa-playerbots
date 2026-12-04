@@ -30,6 +30,31 @@ CSV columns:
 
 The CSV retains the `elapsed_s,cpu_pct,rss_mb` columns required by the existing cross-platform report analyzer. Do not compare Linux CPU percentages directly with macOS `ps %CPU` unless the measurement semantics are normalized first.
 
+## Read-only phase preflight
+
+Before each live phase, run the preflight on the designated Linux test server. It refuses to run on macOS/Windows and does not start load, change config, restart services, or issue model generation requests.
+
+The preflight checks:
+- Linux platform, Python version, target PID and executable name (`worldserver`).
+- Readable worldserver log and selected config file.
+- Phase-specific model/social toggles and worker count.
+- For A2/A3 only, loopback Ollama `/api/tags` reachability and configured model presence.
+- Host CPU, RAM, kernel, process RSS and cgroup-v2 visibility.
+
+Example for A1:
+
+```bash
+PID="$(pgrep -n -x worldserver)"
+python3 tools/linux_load_preflight.py \
+  --pid "$PID" \
+  --log /absolute/path/to/worldserver.log \
+  --config /absolute/path/to/worldserver.conf \
+  --phase A1-no-model \
+  --output artifacts/linux-m6/m6-a1-preflight.json
+```
+
+Use `--phase A2-model` or `--phase A3-social` for model phases. A2 requires model enabled, SocialChat disabled and exactly one worker. A3 requires model and SocialChat enabled and exactly one worker. A1 requires model and SocialChat disabled. Model phases also require the configured model to appear in Ollama's installed model list. The preflight output records `live_load_started: false`; it is not a load test and does not constitute performance acceptance.
+
 ## Single phase capture
 
 Create a distinct artifact set for each phase. Confirm the actual Bot count and config before starting. Do not change Bot count or unrelated server settings during a phase.
