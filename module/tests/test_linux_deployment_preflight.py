@@ -103,19 +103,18 @@ class LinuxDeploymentPreflightTests(unittest.TestCase):
                     with patch.object(preflight, "inspect_core", return_value=[]):
                         with patch.object(preflight, "mirror", return_value=(0, [])):
                             with patch.object(preflight, "inspect_git_worktree", return_value={
-                                "status": "", "tracked_diff_sha256": "empty",
-                                "untracked": [],
+                                "status": "", "tracked_diff_sha256": "empty", "untracked": [],
                             }):
                                 with patch.object(preflight, "inspect_elf", return_value={
-                                "path": str(binary), "elf_class_bits": 64,
-                                "elf_machine": 62, "host_arch": "x86_64", "size_bytes": 64,
-                            }):
-                                with patch.object(preflight, "inspect_dynamic_dependencies", return_value={
-                                    "static": False, "missing": [], "output": "",
+                                    "path": str(binary), "elf_class_bits": 64,
+                                    "elf_machine": 62, "host_arch": "x86_64", "size_bytes": 64,
                                 }):
-                                    report = preflight.run_preflight(
-                                        core, module, binary, config, "core-sha", "module-sha"
-                                    )
+                                    with patch.object(preflight, "inspect_dynamic_dependencies", return_value={
+                                        "static": False, "missing": [], "output": "",
+                                    }):
+                                        report = preflight.run_preflight(
+                                            core, module, binary, config, "core-sha", "module-sha"
+                                        )
         self.assertEqual(report["core_sha"], "core-sha")
         self.assertEqual(report["module_sha"], "module-sha")
         self.assertFalse(report["service_started"])
