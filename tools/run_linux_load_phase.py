@@ -39,7 +39,7 @@ def render_markdown(report: dict) -> str:
         f"# Worldserver load report — {report['phase']}",
         "",
         f"- Acceptance: **{'PASS' if report['acceptance_pass'] else 'FAIL'}**",
-        f"- Bot count: {report['online_bots']}",
+        f"- Bot count: {report['online_bots']} (operator-supplied; verify against live server)",
         f"- Commit: `{report.get('commit_sha') or 'not supplied'}`",
         f"- CoA core commit: `{report.get('core_sha') or 'not supplied'}`",
         f"- Host: {report['host'].get('cpu_model', 'unknown')} / "
@@ -142,6 +142,7 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
     report = build_report(log_text, resources, bots, phase)
     report["host"] = preflight["host"]
     report["platform"] = preflight["platform"]
+    report["bot_count_source"] = "operator-supplied; not independently queried from worldserver"
     report["phase_config"] = preflight["phase_config"]
     report["ollama"] = preflight["ollama"]
     report["commit_sha"] = commit_sha
@@ -177,9 +178,9 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
             raise ValueError("baseline Bot count must match current phase Bot count")
         baseline_host = baseline.get("host", {})
         current_host = preflight["host"]
-        if (baseline_host.get("cpu_model") != current_host.get("cpu_model")
-                or baseline_host.get("logical_cpus") != current_host.get("logical_cpus")):
-            raise ValueError("A1 baseline host CPU identity/logical CPU count does not match")
+        host_identity_fields = ("cpu_model", "logical_cpus", "kernel", "memory_total_bytes")
+        if any(baseline_host.get(key) != current_host.get(key) for key in host_identity_fields):
+            raise ValueError("A1 baseline host identity (CPU/kernel/RAM) does not match")
         baseline_p95 = baseline.get("tick_summary", {}).get("worst_p95_us")
         current_p95 = report["tick_summary"]["worst_p95_us"]
         regression = ((current_p95 / baseline_p95) - 1.0) * 100.0 if isinstance(baseline_p95, (int, float)) and baseline_p95 > 0 else None
