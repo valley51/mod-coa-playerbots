@@ -49,7 +49,7 @@ def inspect_git_worktree(root: Path) -> dict[str, object]:
         check=True, capture_output=True,
     ).stdout
     untracked = []
-    for raw_path in untracked_raw.split(b"\\0"):
+    for raw_path in untracked_raw.split(b"\0"):
         if not raw_path:
             continue
         relative = os.fsdecode(raw_path)
