@@ -30,6 +30,12 @@ PHASE_EXPECTATIONS = {
     "A1-no-model": {"model_enabled": False, "social_enabled": False},
     "A2-model": {"model_enabled": True, "social_enabled": False, "workers": 1},
     "A3-social": {"model_enabled": True, "social_enabled": True, "workers": 1},
+    # L3 is the first capacity tier: local model and social layer enabled.
+    # Worker count is bounded by the implementation's 1..4 worker limit.
+    "L3-250": {"model_enabled": True, "social_enabled": True,
+               "workers_min": 1, "workers_max": 4},
+    "L3-500": {"model_enabled": True, "social_enabled": True,
+               "workers_min": 1, "workers_max": 4},
 }
 
 
@@ -59,16 +65,22 @@ def validate_phase_config(values: dict[str, str], phase: str) -> dict[str, objec
     expected = PHASE_EXPECTATIONS[phase]
     actual: dict[str, object] = {}
     for field in ("model_enabled", "social_enabled", "workers"):
-        if field not in expected:
+        if field not in expected and f"{field}_min" not in expected:
             continue
         key = CONFIG_KEYS[field]
         if key not in values:
             raise ValueError(f"config is missing required key: {key}")
         value: object = int(values[key]) if field == "workers" else as_bool(values[key], key)
         actual[field] = value
-        if value != expected[field]:
+        if field in expected and value != expected[field]:
             raise ValueError(
                 f"{key}={value!r} conflicts with {phase}; expected {expected[field]!r}"
+            )
+        minimum = expected.get(f"{field}_min")
+        maximum = expected.get(f"{field}_max")
+        if minimum is not None and not minimum <= value <= maximum:
+            raise ValueError(
+                f"{key}={value!r} conflicts with {phase}; expected {minimum}..{maximum}"
             )
     if phase != "A1-no-model":
         model_name = values.get(CONFIG_KEYS["model_name"], "").strip()
