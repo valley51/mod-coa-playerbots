@@ -30,6 +30,10 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
         self.assertEqual(report["online_bots_observed"], [10])
         mismatched = build_report(log, {}, 11, "A2-model")
         self.assertFalse(mismatched["checks"]["bot_count_matches_operator_argument"])
+        unstable_log = log + "[INFO] Bot WorldScript update latency (last 8192 samples, overwritten=0): min=800us p50=2100us p95=12000us p99=28000us max=40000us online_bots=11\\n"
+        unstable = build_report(unstable_log, {}, 10, "A2-model")
+        self.assertFalse(unstable["checks"]["bot_count_consistent_across_windows"])
+        self.assertFalse(unstable["checks"]["bot_count_matches_operator_argument"])
         self.assertEqual(len(parsed["model_windows"]), 1)
         self.assertEqual(parsed["model_windows"][0]["success"], 5)
         self.assertEqual(parsed["model_windows"][0]["handler_exceptions"], 0)
