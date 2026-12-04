@@ -25,7 +25,9 @@ class LinuxResourceSamplerTests(unittest.TestCase):
             (pid_dir / "stat").write_text(
                 "4242 (world server (test)) " + " ".join(fields), encoding="ascii"
             )
-            (pid_dir / "status").write_text("Name:\tworldserver\nVmRSS:\t2048 kB\n", encoding="ascii")
+            (pid_dir / "status").write_text(
+                "Name:\tworldserver\nVmRSS:\t2048 kB\n", encoding="ascii"
+            )
             original = sampler.PROC
             sampler.PROC = root
             try:
@@ -38,30 +40,25 @@ class LinuxResourceSamplerTests(unittest.TestCase):
             root = Path(temp)
             pid_dir = root / "77"
             pid_dir.mkdir()
-            cg_root = root / "sys" / "fs" / "cgroup" / "slice" / "world"
-            cg_root.mkdir(parents=True)
+            cg_root = root / "sys" / "fs" / "cgroup"
+            cg_dir = cg_root / "slice" / "world"
+            cg_dir.mkdir(parents=True)
             (pid_dir / "cgroup").write_text("0::/slice/world\n", encoding="ascii")
-            (cg_root / "memory.current").write_text("104857600\n", encoding="ascii")
-            (cg_root / "memory.max").write_text("max\n", encoding="ascii")
-            original_proc = sampler.PROC
-            original_cgroup = sampler.Path
+            (cg_dir / "memory.current").write_text("104857600\n", encoding="ascii")
+            (cg_dir / "memory.max").write_text("max\n", encoding="ascii")
+            original = sampler.PROC
             sampler.PROC = root
-            # Redirect the cgroup root by replacing Path only for the known root.
-            class RedirectPath(type(Path())):
-                def __new__(cls, value="."):
-                    if str(value) == "/sys/fs/cgroup":
-                        value = root / "sys" / "fs" / "cgroup"
-                    return super().__new__(cls, value)
-            sampler.Path = RedirectPath
             try:
-                self.assertEqual(sampler.cgroup_v2_values(77), (104857600, None))
+                self.assertEqual(
+                    sampler.cgroup_v2_values(77, cg_root), (104857600, None)
+                )
             finally:
-                sampler.PROC = original_proc
-                sampler.Path = original_cgroup
+                sampler.PROC = original
 
-    def test_percentile_rank_is_nearest_rank(self) -> None:
-        values = list(range(1, 101))
+    def test_nearest_rank_p95_expectation(self) -> None:
+        # The sampler's documented nearest-rank convention for 100 samples.
         import math
+        values = list(range(1, 101))
         rank = max(1, math.ceil(len(values) * 0.95))
         self.assertEqual(values[rank - 1], 95)
 
