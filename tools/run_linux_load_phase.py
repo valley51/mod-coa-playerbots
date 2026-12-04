@@ -83,6 +83,20 @@ def render_markdown(report: dict) -> str:
         f"- End-to-end P50/P95/P99: {report['model_summary']['end_to_end_p50_us']}/"
         f"{report['model_summary']['end_to_end_p95_us']}/{report['model_summary']['end_to_end_p99_us']} µs",
         "",
+    ]
+    if "scale_comparison" in report:
+        scale = report["scale_comparison"]
+        lines += [
+            "## L3 scale comparison",
+            "",
+            f"- Bot population: {scale['from_bots']} → {scale['to_bots']}",
+            f"- WorldScript P95 change: {scale['tick_p95_change_pct']}%",
+            f"- CPU P95 delta: {scale['cpu_p95_delta_pct_points']} percentage points",
+            f"- RSS P95 delta: {scale['rss_p95_delta_mb']} MB",
+            f"- Provider latency P95 delta: {scale['provider_latency_p95_delta_us']} µs",
+            "",
+        ]
+    lines += [
         "## Acceptance checks",
         "",
         "| Check | Result |",
@@ -195,6 +209,12 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
         host_identity_fields = ("cpu_model", "logical_cpus", "kernel", "memory_total_bytes")
         if any(baseline_host.get(key) != current_host.get(key) for key in host_identity_fields):
             raise ValueError("baseline host identity (CPU/kernel/RAM) does not match")
+        if phase == "L3-500":
+            previous_config = baseline.get("phase_config", {})
+            current_config = preflight.get("phase_config", {})
+            for key in ("model_name", "workers", "endpoint"):
+                if previous_config.get(key) != current_config.get(key):
+                    raise ValueError(f"L3-500 must retain L3-250 model setting {key}")
         baseline_p95 = baseline.get("tick_summary", {}).get("worst_p95_us")
         current_p95 = report["tick_summary"]["worst_p95_us"]
         regression = round(((current_p95 / baseline_p95) - 1.0) * 100.0, 2) if isinstance(baseline_p95, (int, float)) and baseline_p95 > 0 else None
