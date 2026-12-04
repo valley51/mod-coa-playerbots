@@ -183,7 +183,7 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
             raise ValueError("A1 baseline host identity (CPU/kernel/RAM) does not match")
         baseline_p95 = baseline.get("tick_summary", {}).get("worst_p95_us")
         current_p95 = report["tick_summary"]["worst_p95_us"]
-        regression = ((current_p95 / baseline_p95) - 1.0) * 100.0 if isinstance(baseline_p95, (int, float)) and baseline_p95 > 0 else None
+        regression = round(((current_p95 / baseline_p95) - 1.0) * 100.0, 2) if isinstance(baseline_p95, (int, float)) and baseline_p95 > 0 else None
         report["baseline_comparison"] = {
             "phase": baseline.get("phase"),
             "tick_p95_regression_pct": regression,
