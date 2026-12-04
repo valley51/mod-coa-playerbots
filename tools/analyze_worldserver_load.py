@@ -16,6 +16,7 @@ TICK_RE = re.compile(
     r"Bot WorldScript update latency \(last (?P<samples>\d+) samples, overwritten=(?P<overwritten>\d+)\): "
     r"min=(?P<min>\d+)us p50=(?P<p50>\d+)us "
     r"p95=(?P<p95>\d+)us p99=(?P<p99>\d+)us max=(?P<max>\d+)us"
+    r"(?: online_bots=(?P<online_bots>\d+))?"
 )
 MODEL_RE = re.compile(r"HumanLike model metrics: (?P<body>.*)")
 KV_RE = re.compile(r"([a-z0-9_]+)=([0-9]+)")
@@ -27,7 +28,10 @@ def parse_log(text: str) -> dict:
     for line in text.splitlines():
         tick_match = TICK_RE.search(line)
         if tick_match:
-            ticks.append({key: int(value) for key, value in tick_match.groupdict().items()})
+            ticks.append({
+                key: int(value) for key, value in tick_match.groupdict().items()
+                if value is not None
+            })
         model_match = MODEL_RE.search(line)
         if model_match:
             model_windows.append({
@@ -101,6 +105,10 @@ def build_report(log_text: str, resource_summary: dict, bots: int, phase: str) -
     model_windows = parsed["model_windows"]
     latest_model = model_windows[-1] if model_windows else {}
     latest_tick = tick_windows[-1] if tick_windows else {}
+    observed_bot_counts = [item["online_bots"] for item in tick_windows if "online_bots" in item]
+    bot_count_windows_complete = bool(tick_windows) and len(observed_bot_counts) == len(tick_windows)
+    bot_count_consistent = bot_count_windows_complete and len(set(observed_bot_counts)) == 1
+    bot_count_matches_argument = bot_count_consistent and observed_bot_counts[0] == bots
     worst_tick_p95 = max((item["p95"] for item in tick_windows), default=10**18)
     worst_tick_p99 = max((item["p99"] for item in tick_windows), default=10**18)
     max_tick_overwritten = max((item["overwritten"] for item in tick_windows), default=0)
@@ -115,6 +123,8 @@ def build_report(log_text: str, resource_summary: dict, bots: int, phase: str) -
     return {
         "phase": phase,
         "online_bots": bots,
+        "online_bots_observed": observed_bot_counts,
+        "bot_count_source": "worldserver BotMgr::GetOnlineBotCount() diagnostics",
         "resource": resource_summary,
         "tick_windows": tick_windows,
         "latest_tick": latest_tick,
@@ -148,6 +158,9 @@ def build_report(log_text: str, resource_summary: dict, bots: int, phase: str) -
         "latest_model": latest_model,
         "checks": {
             "tick_metrics_present": bool(tick_windows),
+            "bot_count_metrics_present": bot_count_windows_complete,
+            "bot_count_consistent_across_windows": bot_count_consistent,
+            "bot_count_matches_operator_argument": bot_count_matches_argument,
             "model_metrics_present": bool(model_windows),
             "model_metrics_required": phase_uses_model,
             "provider_latency_metrics_present": (not phase_uses_model) or any(
