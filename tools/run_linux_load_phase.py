@@ -150,6 +150,9 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
     }
 
     report["checks"]["minimum_tick_windows_present"] = len(report["tick_windows"]) >= 3
+    report["checks"]["minimum_model_windows_present"] = (
+        phase == "A1-no-model" or len(report["model_windows"]) >= 3
+    )
     if phase == "A1-no-model":
         report["checks"]["baseline_comparison_valid"] = True
     else:
@@ -175,8 +178,27 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
         report["checks"]["tick_p95_regression_below_20pct"] = regression is not None and regression <= 20.0
         report["checks"]["baseline_comparison_valid"] = True
 
+    required_checks = [
+        "tick_metrics_present",
+        "model_runtime_phase_configuration_valid",
+        "tick_p95_below_50ms",
+        "tick_p99_below_100ms",
+        "tick_sample_overwrites_zero",
+        "handler_exceptions_zero",
+        "provider_failures_zero",
+        "request_queue_empty_at_last_sample",
+        "advisory_inbox_empty_at_last_sample",
+        "result_mailbox_drops_zero",
+        "advisory_drops_zero",
+        "minimum_tick_windows_present",
+        "minimum_model_windows_present",
+        "baseline_comparison_valid",
+    ]
+    if phase != "A1-no-model":
+        required_checks.append("model_metrics_present")
+        required_checks.append("tick_p95_regression_below_20pct")
     report["acceptance_pass"] = all(
-        value for value in report["checks"].values() if isinstance(value, bool)
+        report["checks"].get(key) is True for key in required_checks
     )
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     markdown_path.write_text(render_markdown(report), encoding="utf-8")
