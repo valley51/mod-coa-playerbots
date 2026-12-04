@@ -384,7 +384,10 @@ private:
             "failures={}, invalid={}, cancelled={}, result_mailbox_depth={}, "
             "result_mailbox_dropped={}, delivered={}, invalidated={}, handler_exceptions={}, "
             "advisory_depth={}, advisory_stored={}, advisory_consumed={}, "
-            "advisory_replaced={}, advisory_dropped_full={}, advisory_expired={}, advisory_rejected={}",
+            "advisory_replaced={}, advisory_dropped_full={}, advisory_expired={}, advisory_rejected={}, "
+            "queue_wait_samples={}, queue_wait_p50_us={}, queue_wait_p95_us={}, queue_wait_p99_us={}, "
+            "provider_latency_samples={}, provider_latency_p50_us={}, provider_latency_p95_us={}, provider_latency_p99_us={}, "
+            "end_to_end_samples={}, end_to_end_p50_us={}, end_to_end_p95_us={}, end_to_end_p99_us={}",
             metrics.workers.activeWorkers, metrics.workers.workerCount,
             metrics.workers.running, metrics.queue.depth, metrics.queue.queued,
             metrics.queue.coalesced, metrics.queue.cacheHits,
@@ -395,7 +398,19 @@ private:
             metrics.invalidated, metrics.handlerExceptions,
             inboxMetrics.depth, inboxMetrics.stored, inboxMetrics.consumed,
             inboxMetrics.replaced, inboxMetrics.droppedFull,
-            inboxMetrics.droppedExpired, inboxMetrics.rejected);
+            inboxMetrics.droppedExpired, inboxMetrics.rejected,
+            metrics.workers.queueWaitLatency.samples,
+            metrics.workers.queueWaitLatency.p50Us,
+            metrics.workers.queueWaitLatency.p95Us,
+            metrics.workers.queueWaitLatency.p99Us,
+            metrics.workers.providerLatency.samples,
+            metrics.workers.providerLatency.p50Us,
+            metrics.workers.providerLatency.p95Us,
+            metrics.workers.providerLatency.p99Us,
+            metrics.workers.endToEndLatency.samples,
+            metrics.workers.endToEndLatency.p50Us,
+            metrics.workers.endToEndLatency.p95Us,
+            metrics.workers.endToEndLatency.p99Us);
     }
 
     uint32 _modelDiagnosticsElapsedMs = 0;
