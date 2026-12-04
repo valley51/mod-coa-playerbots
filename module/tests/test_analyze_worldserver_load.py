@@ -41,6 +41,22 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
         self.assertEqual(summary["rss_p95_mb"], 190)
         self.assertEqual(summary["rss_max_mb"], 200)
 
+    def test_linux_resource_csv_includes_host_and_cgroup_metrics(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "linux-resources.csv"
+            path.write_text(
+                "elapsed_s,cpu_pct,cpu_cores,cpu_host_pct,rss_mb,cgroup_memory_current_mb,cgroup_memory_limit_mb\\n"
+                "1,150,1.5,18.75,512,600,2048\\n"
+                "2,200,2.0,25.00,520,620,2048\\n",
+                encoding="utf-8",
+            )
+            summary = parse_resource_csv(path)
+        self.assertEqual(summary["cpu_avg_pct"], 175.0)
+        self.assertEqual(summary["cpu_host_avg_pct"], 21.875)
+        self.assertEqual(summary["cpu_host_p95_pct"], 25.0)
+        self.assertEqual(summary["cgroup_memory_current_max_mb"], 620.0)
+        self.assertEqual(summary["cgroup_memory_limit_max_mb"], 2048.0)
+
     def test_resource_csv_rejects_non_finite_samples(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "bad.csv"
