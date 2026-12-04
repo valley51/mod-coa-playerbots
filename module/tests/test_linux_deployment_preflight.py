@@ -122,14 +122,14 @@ class LinuxDeploymentPreflightTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             untracked = root / "new-config-fragment.conf"
-            untracked.write_text("CoaBots.Enable = 1\\n", encoding="utf-8")
+            untracked.write_text("CoaBots.Enable = 1\n", encoding="utf-8")
             class Result:
                 def __init__(self, stdout):
                     self.stdout = stdout
-            with patch.object(preflight, "git_value", return_value=" M tracked.cpp\\n?? new-config-fragment.conf"):
+            with patch.object(preflight, "git_value", return_value=" M tracked.cpp\n?? new-config-fragment.conf"):
                 with patch.object(preflight.subprocess, "run", side_effect=[
                     Result(b"tracked diff bytes"),
-                    Result(b"new-config-fragment.conf\\0"),
+                    Result(b"new-config-fragment.conf\0"),
                 ]):
                     result = preflight.inspect_git_worktree(root)
         self.assertIn("tracked.cpp", result["status"])
@@ -140,7 +140,7 @@ class LinuxDeploymentPreflightTests(unittest.TestCase):
         self.assertEqual(result["untracked"][0]["path"], "new-config-fragment.conf")
         self.assertEqual(
             result["untracked"][0]["sha256"],
-            __import__("hashlib").sha256(b"CoaBots.Enable = 1\\n").hexdigest(),
+            __import__("hashlib").sha256(b"CoaBots.Enable = 1\n").hexdigest(),
         )
 
     def test_non_linux_is_rejected(self):
