@@ -37,6 +37,40 @@ def git_value(root: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
+def inspect_git_worktree(root: Path) -> dict[str, object]:
+    root = root.resolve()
+    status = git_value(root, "status", "--short", "--untracked-files=all")
+    diff = subprocess.run(
+        ["git", "-C", str(root), "diff", "HEAD", "--binary"],
+        check=True, capture_output=True,
+    ).stdout
+    untracked_raw = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "--others", "--exclude-standard", "-z"],
+        check=True, capture_output=True,
+    ).stdout
+    untracked = []
+    for raw_path in untracked_raw.split(b"\\0"):
+        if not raw_path:
+            continue
+        relative = os.fsdecode(raw_path)
+        path = root / relative
+        if path.is_symlink():
+            content_hash = hashlib.sha256(os.fsencode(os.readlink(path))).hexdigest()
+            kind = "symlink"
+        elif path.is_file():
+            content_hash = sha256_file(path)
+            kind = "file"
+        else:
+            content_hash = None
+            kind = "other"
+        untracked.append({"path": relative, "kind": kind, "sha256": content_hash})
+    return {
+        "status": status,
+        "tracked_diff_sha256": hashlib.sha256(diff).hexdigest(),
+        "untracked": untracked,
+    }
+
+
 def inspect_elf(binary: Path) -> dict[str, object]:
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise ValueError(f"worldserver binary is missing or not executable: {binary}")
@@ -159,8 +193,8 @@ def run_preflight(core_root: Path, module_root: Path, binary: Path,
         "module_root": str(module_root),
         "core_sha": core_sha,
         "module_sha": module_sha,
-        "core_worktree_status": git_value(core_root, "status", "--short"),
-        "module_worktree_status": git_value(module_root, "status", "--short"),
+        "core_worktree": inspect_git_worktree(core_root),
+        "module_worktree": inspect_git_worktree(module_root),
         "worldserver": {**elf, "sha256": sha256_file(binary)},
         "dynamic_dependencies": dependencies,
         "config": str(config),
