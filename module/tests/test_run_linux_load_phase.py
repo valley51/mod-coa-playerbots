@@ -91,7 +91,11 @@ class LinuxLoadPhaseRunnerTests(unittest.TestCase):
             "model_summary": {"windows": 0, "provider_failures": 0,
                 "handler_exceptions": 0, "max_request_queue_depth": 0,
                 "max_advisory_inbox_depth": 0, "result_mailbox_drops": 0,
-                "advisory_drops": 0},
+                "advisory_drops": 0, "queue_wait_p50_us": 0, "queue_wait_p95_us": 0,
+                "queue_wait_p99_us": 0, "provider_latency_p50_us": 0,
+                "provider_latency_p95_us": 0, "provider_latency_p99_us": 0,
+                "end_to_end_p50_us": 0, "end_to_end_p95_us": 0,
+                "end_to_end_p99_us": 0},
             "checks": {"model_metrics_present": False, "model_metrics_required": False},
             "artifacts": {"resources": "r.csv", "log_slice": "l.log", "preflight": "p.json"},
         }
