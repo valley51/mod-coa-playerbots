@@ -116,10 +116,17 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
         raise RuntimeError("live load phases are Linux-only; no Mac/Windows sampling is permitted")
     if bots < 1:
         raise ValueError("Bot count must be at least 1")
+    expected_bots = {"L3-250": 250, "L3-500": 500}.get(phase)
+    if expected_bots is not None and bots != expected_bots:
+        raise ValueError(f"{phase} requires exactly {expected_bots} online Bots; got {bots}")
     if phase == "A1-no-model" and baseline_report is not None:
         raise ValueError("A1 must not use a baseline report")
-    if phase != "A1-no-model" and baseline_report is None:
+    if phase in {"A2-model", "A3-social"} and baseline_report is None:
         raise ValueError("A2/A3 require the same-host A1 --baseline-report")
+    if phase == "L3-250" and baseline_report is not None:
+        raise ValueError("L3-250 is the first capacity stage and must not use a baseline report")
+    if phase == "L3-500" and baseline_report is None:
+        raise ValueError("L3-500 requires the preceding L3-250 --baseline-report")
 
     output_dir.mkdir(parents=True, exist_ok=True)
     preflight_path = output_dir / f"{phase}-preflight.json"
@@ -165,26 +172,29 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
         "preflight": str(preflight_path),
     }
 
-    report["checks"]["minimum_tick_windows_present"] = len(report["tick_windows"]) >= 3
+    minimum_windows = 5 if phase.startswith("L3-") else 3
+    report["checks"]["minimum_tick_windows_present"] = len(report["tick_windows"]) >= minimum_windows
     report["checks"]["minimum_model_windows_present"] = (
-        phase == "A1-no-model" or len(report["model_windows"]) >= 3
+        phase == "A1-no-model" or len(report["model_windows"]) >= minimum_windows
     )
     report["checks"]["minimum_model_latency_samples"] = (
         phase == "A1-no-model" or report["model_summary"]["provider_latency_samples"] >= 1
     )
-    if phase == "A1-no-model":
+    if phase in {"A1-no-model", "L3-250"}:
         report["checks"]["baseline_comparison_valid"] = True
     else:
         baseline = json.loads(baseline_report.read_text(encoding="utf-8"))
-        if baseline.get("phase") != "A1-no-model":
-            raise ValueError("baseline report phase must be A1-no-model")
-        if baseline.get("online_bots") != bots:
-            raise ValueError("baseline Bot count must match current phase Bot count")
+        expected_baseline_phase = "A1-no-model" if phase in {"A2-model", "A3-social"} else "L3-250"
+        if baseline.get("phase") != expected_baseline_phase:
+            raise ValueError(f"{phase} requires a {expected_baseline_phase} baseline report")
+        expected_baseline_bots = 250 if phase == "L3-500" else bots
+        if baseline.get("online_bots") != expected_baseline_bots:
+            raise ValueError("baseline Bot count does not match the required preceding stage")
         baseline_host = baseline.get("host", {})
         current_host = preflight["host"]
         host_identity_fields = ("cpu_model", "logical_cpus", "kernel", "memory_total_bytes")
         if any(baseline_host.get(key) != current_host.get(key) for key in host_identity_fields):
-            raise ValueError("A1 baseline host identity (CPU/kernel/RAM) does not match")
+            raise ValueError("baseline host identity (CPU/kernel/RAM) does not match")
         baseline_p95 = baseline.get("tick_summary", {}).get("worst_p95_us")
         current_p95 = report["tick_summary"]["worst_p95_us"]
         regression = round(((current_p95 / baseline_p95) - 1.0) * 100.0, 2) if isinstance(baseline_p95, (int, float)) and baseline_p95 > 0 else None
@@ -194,7 +204,20 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
             "cpu_p95_delta_pct_points": resources.get("cpu_p95_pct", 0) - baseline.get("resource", {}).get("cpu_p95_pct", 0),
             "rss_p95_delta_mb": resources.get("rss_p95_mb", 0) - baseline.get("resource", {}).get("rss_p95_mb", 0),
         }
-        report["checks"]["tick_p95_regression_below_20pct"] = regression is not None and regression <= 20.0
+        if phase in {"A2-model", "A3-social"}:
+            report["checks"]["tick_p95_regression_below_20pct"] = regression is not None and regression <= 20.0
+        else:
+            report["scale_comparison"] = {
+                "from_bots": 250,
+                "to_bots": 500,
+                "tick_p95_change_pct": regression,
+                "cpu_p95_delta_pct_points": report["baseline_comparison"]["cpu_p95_delta_pct_points"],
+                "rss_p95_delta_mb": report["baseline_comparison"]["rss_p95_delta_mb"],
+                "provider_latency_p95_delta_us": (
+                    report["model_summary"]["provider_latency_p95_us"]
+                    - baseline.get("model_summary", {}).get("provider_latency_p95_us", 0)
+                ),
+            }
         report["checks"]["baseline_comparison_valid"] = True
 
     required_checks = [
@@ -221,6 +244,7 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
     ]
     if phase != "A1-no-model":
         required_checks.append("model_metrics_present")
+    if phase in {"A2-model", "A3-social"}:
         required_checks.append("tick_p95_regression_below_20pct")
     report["acceptance_pass"] = all(
         report["checks"].get(key) is True for key in required_checks
@@ -235,9 +259,9 @@ def main() -> int:
     parser.add_argument("--pid", type=int, required=True)
     parser.add_argument("--log", type=Path, required=True)
     parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--phase", choices=("A1-no-model", "A2-model", "A3-social"), required=True)
+    parser.add_argument("--phase", choices=("A1-no-model", "A2-model", "A3-social", "L3-250", "L3-500"), required=True)
     parser.add_argument("--bots", type=int, required=True, help="actual online Bot count; never inferred")
-    parser.add_argument("--duration", type=int, default=600)
+    parser.add_argument("--duration", type=int, default=900)
     parser.add_argument("--interval", type=float, default=1.0)
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts/linux-m6"))
     parser.add_argument("--ollama-url", help="optional loopback Ollama base URL override; defaults to configured Model.Endpoint")
