@@ -15,13 +15,19 @@ from tools.analyze_worldserver_load import build_report, main, parse_log, parse_
 class AnalyzeWorldserverLoadTests(unittest.TestCase):
     def test_parse_tick_and_model_windows(self):
         log = """
-[INFO] Bot WorldScript update latency (last 8192 samples, overwritten=0): min=800us p50=2100us p95=12000us p99=28000us max=40000us
+[INFO] Bot WorldScript update latency (last 8192 samples, overwritten=0): min=800us p50=2100us p95=12000us p99=28000us max=40000us online_bots=10
 [INFO] HumanLike model metrics: workers=1/1 active=0, queue_depth=0, queued=5, coalesced=0, cache_hits=0, completed=5, success=5, failures=0, invalid=0, cancelled=0, result_mailbox_depth=0, result_mailbox_dropped=0, delivered=5, invalidated=0, handler_exceptions=0, advisory_depth=0, advisory_stored=5, advisory_consumed=5, advisory_replaced=0, advisory_dropped_full=0, advisory_expired=0, advisory_rejected=0, queue_wait_samples=5, queue_wait_p50_us=100, queue_wait_p95_us=200, queue_wait_p99_us=300, provider_latency_samples=5, provider_latency_p50_us=500, provider_latency_p95_us=1000, provider_latency_p99_us=1500, end_to_end_samples=5, end_to_end_p50_us=600, end_to_end_p95_us=1200, end_to_end_p99_us=1800
 """
         parsed = parse_log(log)
         self.assertEqual(len(parsed["tick_windows"]), 1)
         self.assertEqual(parsed["tick_windows"][0]["p95"], 12000)
         self.assertEqual(parsed["tick_windows"][0]["p99"], 28000)
+        self.assertEqual(parsed["tick_windows"][0]["online_bots"], 10)
+        report = build_report(log, {}, 10, "A2-model")
+        self.assertTrue(report["checks"]["bot_count_metrics_present"])
+        self.assertTrue(report["checks"]["bot_count_consistent_across_windows"])
+        self.assertTrue(report["checks"]["bot_count_matches_operator_argument"])
+        self.assertEqual(report["online_bots_observed"], [10])
         self.assertEqual(len(parsed["model_windows"]), 1)
         self.assertEqual(parsed["model_windows"][0]["success"], 5)
         self.assertEqual(parsed["model_windows"][0]["handler_exceptions"], 0)
