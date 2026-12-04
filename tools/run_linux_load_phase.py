@@ -72,10 +72,13 @@ def render_markdown(report: dict) -> str:
         f"- Max advisory inbox depth: {report['model_summary']['max_advisory_inbox_depth']}",
         f"- Result mailbox drops: {report['model_summary']['result_mailbox_drops']}",
         f"- Advisory drops: {report['model_summary']['advisory_drops']}",
+        f"- Queue wait overwritten samples: {report['model_summary']['queue_wait_overwritten']}",
         f"- Queue wait P50/P95/P99: {report['model_summary']['queue_wait_p50_us']}/"
         f"{report['model_summary']['queue_wait_p95_us']}/{report['model_summary']['queue_wait_p99_us']} µs",
+        f"- Provider latency overwritten samples: {report['model_summary']['provider_latency_overwritten']}",
         f"- Provider latency P50/P95/P99: {report['model_summary']['provider_latency_p50_us']}/"
         f"{report['model_summary']['provider_latency_p95_us']}/{report['model_summary']['provider_latency_p99_us']} µs",
+        f"- End-to-end overwritten samples: {report['model_summary']['end_to_end_overwritten']}",
         f"- End-to-end P50/P95/P99: {report['model_summary']['end_to_end_p50_us']}/"
         f"{report['model_summary']['end_to_end_p95_us']}/{report['model_summary']['end_to_end_p99_us']} µs",
         "",
