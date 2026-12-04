@@ -103,7 +103,7 @@ python3 tools/run_linux_load_phase.py \
 
 A3 uses `--phase A3-social` and the same A1 baseline. It does not create the controlled chat traffic; use the approved test harness separately and document its rate. Each phase creates `<phase>-preflight.json`, `<phase>-resources.csv`, `<phase>-worldserver.log`, `<phase>-report.json`, and `<phase>-report.md`.
 
-The process returns exit code 0 for a passing report, 2 for a completed but failing acceptance report, and 1 for an execution/preflight error. A report is PASS only if all checks pass, including at least three WorldScript metric windows. A1/A2/A3 remain 10-Bot validation phases; do not use these results to claim larger capacity.
+The process returns exit code 0 for a passing report, 2 for a completed but failing acceptance report, and 1 for an execution/preflight error. A report is PASS only if all required checks pass, including at least three WorldScript metric windows and (for A2/A3) at least three model metric windows. A1 intentionally has no model metrics; their absence is expected and is not a failure. A1/A2/A3 remain 10-Bot validation phases; do not use these results to claim larger capacity.
 
 ## Single phase capture
 
