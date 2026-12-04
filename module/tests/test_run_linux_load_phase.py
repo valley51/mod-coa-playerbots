@@ -89,7 +89,7 @@ class LinuxLoadPhaseRunnerTests(unittest.TestCase):
             "resource": {}, "tick_summary": {"windows": 3, "worst_p95_us": 10000,
                 "worst_p99_us": 20000, "overwritten_samples_total": 0},
             "model_summary": {"windows": 0, "provider_failures": 0,
-                "handler_exceptions": 0, "max_request_queue_depth": 0,
+                "handler_exceptions": 0, "provider_exceptions": 0, "max_request_queue_depth": 0,
                 "max_advisory_inbox_depth": 0, "result_mailbox_drops": 0,
                 "advisory_drops": 0, "queue_wait_p50_us": 0, "queue_wait_p95_us": 0,
                 "queue_wait_p99_us": 0, "provider_latency_p50_us": 0,
@@ -124,7 +124,7 @@ class LinuxLoadPhaseRunnerTests(unittest.TestCase):
                     stream.write(tick_line(12000) * 3)
                     model_line = (
                         "[INFO] HumanLike model metrics: workers=1/1 active=0, queue_depth=0, "
-                        "failures=0, handler_exceptions=0, result_mailbox_dropped=0, "
+                        "failures=0, handler_exceptions=0, provider_exceptions=0, result_mailbox_dropped=0, "
                         "advisory_depth=0, advisory_dropped_full=0, advisory_expired=0, "
                         "advisory_rejected=0, queue_wait_samples=3, queue_wait_p50_us=100, "
                         "queue_wait_p95_us=200, queue_wait_p99_us=300, provider_latency_samples=3, "
