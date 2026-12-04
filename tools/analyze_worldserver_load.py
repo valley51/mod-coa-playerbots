@@ -18,7 +18,7 @@ TICK_RE = re.compile(
     r"p95=(?P<p95>\d+)us p99=(?P<p99>\d+)us max=(?P<max>\d+)us"
 )
 MODEL_RE = re.compile(r"HumanLike model metrics: (?P<body>.*)")
-KV_RE = re.compile(r"([a-z_]+)=([0-9]+)")
+KV_RE = re.compile(r"([a-z0-9_]+)=([0-9]+)")
 
 
 def parse_log(text: str) -> dict:
