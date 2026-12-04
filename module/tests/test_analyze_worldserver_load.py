@@ -28,6 +28,8 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
         self.assertTrue(report["checks"]["bot_count_consistent_across_windows"])
         self.assertTrue(report["checks"]["bot_count_matches_operator_argument"])
         self.assertEqual(report["online_bots_observed"], [10])
+        mismatched = build_report(log, {}, 11, "A2-model")
+        self.assertFalse(mismatched["checks"]["bot_count_matches_operator_argument"])
         self.assertEqual(len(parsed["model_windows"]), 1)
         self.assertEqual(parsed["model_windows"][0]["success"], 5)
         self.assertEqual(parsed["model_windows"][0]["handler_exceptions"], 0)
