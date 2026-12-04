@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -92,6 +93,8 @@ class LinuxLoadPhaseRunnerTests(unittest.TestCase):
             config.write_text("config", encoding="utf-8")
             baseline.write_text(json.dumps({
                 "phase": "L3-250", "online_bots": 250, "host": HOST,
+                "commit_sha": "module-sha", "core_sha": "core-sha",
+                "config_sha256": hashlib.sha256(b"config").hexdigest(),
                 "phase_config": {
                     "model_name": "llama3.2:3b", "workers": 2,
                     "endpoint": "http://127.0.0.1:11434/api/generate",
