@@ -188,7 +188,7 @@ The sampler prints `LINUX_LOAD_CAPTURE=CREATED`; this means only that a CSV was 
 | L4 | 1,000+ | Capacity plan based on L3 evidence | Bounded | Controlled | Separate approval |
 | L5 | Validated target | Production-like | Fixed | Production-like | 24–72 hours |
 
-A1/A2/A3 and L2 are skipped in the approved route. L3-250 runs without a 10-Bot baseline. L3-500 requires the L3-250 JSON report with the same host identity, model tag, endpoint and worker count. Do not infer L4 capacity from L3 results.
+A1/A2/A3 and L2 are skipped in the approved route. L3-250 runs without a 10-Bot baseline. L3-500 requires the L3-250 JSON report with the same host identity, module SHA, CoA core SHA, worldserver config SHA-256, model tag, endpoint and worker count. Do not infer L4 capacity from L3 results.
 
 ## Online Bot count evidence
 
