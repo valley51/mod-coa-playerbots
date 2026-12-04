@@ -97,7 +97,7 @@ python3 tools/linux_load_preflight.py \
   --output artifacts/linux-m6/m6-a1-preflight.json
 ```
 
-Use `--phase A2-model` or `--phase A3-social` for model phases. A2 requires model enabled, SocialChat disabled and exactly one worker. A3 requires model and SocialChat enabled and exactly one worker. A1 requires model and SocialChat disabled. Model phases also require the configured model to appear in Ollama's installed model list. The preflight output records `live_load_started: false`; it is not a load test and does not constitute performance acceptance.
+Use `--phase L3-250` or `--phase L3-500` for the approved L3-first capacity route. Both require model and SocialChat enabled, a configured worker count from 1 to 4, and the configured model to appear in Ollama's installed model list. L3-500 additionally requires the prior L3-250 report in the phase runner. A1/A2/A3 remain legacy diagnostic modes and are not prerequisites. The preflight output records `live_load_started: false`; it is not a load test and does not constitute performance acceptance.
 
 ## Automated phase runner
 
@@ -277,4 +277,4 @@ For every phase preserve:
 6. Provider latency, queue depth, cumulative failures, timeouts, mailbox/advisory drops and handler exceptions for model phases.
 7. RSS trend and cgroup memory trend where available.
 
-Do not label module WorldScript callback latency as full world-loop latency. Do not infer 1,000+ Bot capacity from unit tests or the 10-Bot phases.
+Do not label module WorldScript callback latency as full world-loop latency. Do not infer 1,000+ Bot capacity from unit tests or the 250/500-Bot L3 phases alone.
