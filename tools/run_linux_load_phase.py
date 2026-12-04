@@ -71,6 +71,12 @@ def render_markdown(report: dict) -> str:
         f"- Max advisory inbox depth: {report['model_summary']['max_advisory_inbox_depth']}",
         f"- Result mailbox drops: {report['model_summary']['result_mailbox_drops']}",
         f"- Advisory drops: {report['model_summary']['advisory_drops']}",
+        f"- Queue wait P50/P95/P99: {report['model_summary']['queue_wait_p50_us']}/"
+        f"{report['model_summary']['queue_wait_p95_us']}/{report['model_summary']['queue_wait_p99_us']} µs",
+        f"- Provider latency P50/P95/P99: {report['model_summary']['provider_latency_p50_us']}/"
+        f"{report['model_summary']['provider_latency_p95_us']}/{report['model_summary']['provider_latency_p99_us']} µs",
+        f"- End-to-end P50/P95/P99: {report['model_summary']['end_to_end_p50_us']}/"
+        f"{report['model_summary']['end_to_end_p95_us']}/{report['model_summary']['end_to_end_p99_us']} µs",
         "",
         "## Acceptance checks",
         "",
@@ -157,6 +163,9 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
     report["checks"]["minimum_model_windows_present"] = (
         phase == "A1-no-model" or len(report["model_windows"]) >= 3
     )
+    report["checks"]["minimum_model_latency_samples"] = (
+        phase == "A1-no-model" or report["model_summary"]["provider_latency_samples"] >= 1
+    )
     if phase == "A1-no-model":
         report["checks"]["baseline_comparison_valid"] = True
     else:
@@ -196,6 +205,8 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
         "advisory_drops_zero",
         "minimum_tick_windows_present",
         "minimum_model_windows_present",
+        "provider_latency_metrics_present",
+        "minimum_model_latency_samples",
         "baseline_comparison_valid",
     ]
     if phase != "A1-no-model":
