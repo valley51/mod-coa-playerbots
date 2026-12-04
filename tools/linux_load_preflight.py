@@ -25,6 +25,11 @@ CONFIG_KEYS = {
     "workers": "CoaBots.HumanLike.Model.Workers",
     "model_name": "CoaBots.HumanLike.Model.Name",
     "endpoint": "CoaBots.HumanLike.Model.Endpoint",
+    "bots_enabled": "CoaBots.Enable",
+    "spawn_auto_login": "CoaBots.RandomSpawn.AutoLogin",
+    "spawn_max_count": "CoaBots.RandomSpawn.MaxCount",
+    "spawn_batch_size": "CoaBots.RandomSpawn.BatchSize",
+    "spawn_batch_interval_ms": "CoaBots.RandomSpawn.BatchIntervalMs",
 }
 PHASE_EXPECTATIONS = {
     "A1-no-model": {"model_enabled": False, "social_enabled": False},
@@ -90,6 +95,27 @@ def validate_phase_config(values: dict[str, str], phase: str) -> dict[str, objec
         actual["endpoint"] = values.get(
             CONFIG_KEYS["endpoint"], "http://127.0.0.1:11434/api/generate"
         ).strip()
+    if phase.startswith("L3-"):
+        for field in ("bots_enabled", "spawn_auto_login"):
+            key = CONFIG_KEYS[field]
+            if key not in values or not as_bool(values[key], key):
+                raise ValueError(f"{key} must be enabled for {phase}")
+            actual[field] = True
+        numeric_limits = {
+            "spawn_max_count": (500, 1000),
+            "spawn_batch_size": (1, 5),
+            "spawn_batch_interval_ms": (500, 60000),
+        }
+        for field, (minimum, maximum) in numeric_limits.items():
+            key = CONFIG_KEYS[field]
+            if key not in values:
+                raise ValueError(f"config is missing required key: {key}")
+            value = int(values[key])
+            if not minimum <= value <= maximum:
+                raise ValueError(
+                    f"{key}={value!r} conflicts with {phase}; expected {minimum}..{maximum}"
+                )
+            actual[field] = value
     return actual
 
 
