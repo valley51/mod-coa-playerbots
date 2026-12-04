@@ -18,7 +18,7 @@ SPEC.loader.exec_module(preflight)
 class LinuxDeploymentPreflightTests(unittest.TestCase):
     def make_elf(self, path: Path, machine: int | None = None) -> Path:
         data = bytearray(64)
-        data[:4] = b"\\x7fELF"
+        data[:4] = b"\x7fELF"
         data[4] = 2
         data[5] = 1
         data[18:20] = struct.pack("<H", machine or preflight.ARCH_MACHINES.get(
@@ -58,9 +58,9 @@ class LinuxDeploymentPreflightTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             config = Path(temp) / "worldserver.conf"
             config.write_text(
-                "CoaBots.Enable = 1\\n"
-                "CoaBots.HumanLike.Model.Enable = 0\\n"
-                "CoaBots.HumanLike.SocialChat.Enable = 0\\n",
+                "CoaBots.Enable = 1\n"
+                "CoaBots.HumanLike.Model.Enable = 0\n"
+                "CoaBots.HumanLike.SocialChat.Enable = 0\n",
                 encoding="utf-8",
             )
             values = preflight.inspect_config(config)
@@ -72,9 +72,9 @@ class LinuxDeploymentPreflightTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             config = Path(temp) / "worldserver.conf"
             config.write_text(
-                "CoaBots.Enable = 1\\n"
-                "CoaBots.HumanLike.Model.Enable = 1\\n"
-                "CoaBots.HumanLike.SocialChat.Enable = 0\\n",
+                "CoaBots.Enable = 1\n"
+                "CoaBots.HumanLike.Model.Enable = 1\n"
+                "CoaBots.HumanLike.SocialChat.Enable = 0\n",
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(ValueError, "Model.Enable"):
@@ -91,9 +91,9 @@ class LinuxDeploymentPreflightTests(unittest.TestCase):
             binary = self.make_elf(root / "worldserver")
             config = root / "worldserver.conf"
             config.write_text(
-                "CoaBots.Enable = 1\\n"
-                "CoaBots.HumanLike.Model.Enable = 0\\n"
-                "CoaBots.HumanLike.SocialChat.Enable = 0\\n",
+                "CoaBots.Enable = 1\n"
+                "CoaBots.HumanLike.Model.Enable = 0\n"
+                "CoaBots.HumanLike.SocialChat.Enable = 0\n",
                 encoding="utf-8",
             )
             with patch.object(preflight.sys, "platform", "linux"):
