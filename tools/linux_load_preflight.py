@@ -16,6 +16,7 @@ import re
 import sys
 from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener, Request
+from urllib.parse import urlsplit
 import socket
 
 CONFIG_KEYS = {
@@ -23,6 +24,7 @@ CONFIG_KEYS = {
     "social_enabled": "CoaBots.HumanLike.SocialChat.Enable",
     "workers": "CoaBots.HumanLike.Model.Workers",
     "model_name": "CoaBots.HumanLike.Model.Name",
+    "endpoint": "CoaBots.HumanLike.Model.Endpoint",
 }
 PHASE_EXPECTATIONS = {
     "A1-no-model": {"model_enabled": False, "social_enabled": False},
@@ -73,6 +75,9 @@ def validate_phase_config(values: dict[str, str], phase: str) -> dict[str, objec
         if not model_name:
             raise ValueError(f"config is missing required key: {CONFIG_KEYS['model_name']}")
         actual["model_name"] = model_name
+        actual["endpoint"] = values.get(
+            CONFIG_KEYS["endpoint"], "http://127.0.0.1:11434/api/generate"
+        ).strip()
     return actual
 
 
@@ -112,6 +117,18 @@ def read_host_facts(pid: int) -> dict[str, object]:
     }
 
 
+def ollama_base_url(endpoint: str, override: str | None = None) -> str:
+    candidate = override or endpoint
+    parsed = urlsplit(candidate)
+    if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost"}:
+        raise ValueError("Ollama endpoint must use loopback HTTP (127.0.0.1 or localhost)")
+    if not parsed.port or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError("Ollama endpoint must have a port and no credentials/query/fragment")
+    if override is None and parsed.path not in {"/api/generate", ""}:
+        raise ValueError("configured Ollama endpoint path must be /api/generate")
+    return f"http://{parsed.netloc}"
+
+
 def check_ollama(base_url: str, model_name: str) -> dict[str, object]:
     if not base_url.startswith("http://127.0.0.1:") and not base_url.startswith("http://localhost:"):
         raise ValueError("Ollama preflight endpoint must be loopback HTTP")
@@ -136,7 +153,7 @@ def check_ollama(base_url: str, model_name: str) -> dict[str, object]:
 
 
 def run_preflight(pid: int, log_path: Path, config_path: Path, phase: str,
-                  ollama_url: str = "http://127.0.0.1:11434") -> dict[str, object]:
+                  ollama_url: str | None = None) -> dict[str, object]:
     if not sys.platform.startswith("linux"):
         raise RuntimeError("live load-test preflight is Linux-only; do not run on macOS or Windows")
     if sys.version_info < (3, 10):
@@ -148,7 +165,8 @@ def run_preflight(pid: int, log_path: Path, config_path: Path, phase: str,
     phase_config = validate_phase_config(config_values, phase)
     ollama = None
     if phase != "A1-no-model":
-        ollama = check_ollama(ollama_url, str(phase_config["model_name"]))
+        base_url = ollama_base_url(str(phase_config["endpoint"]), ollama_url)
+        ollama = check_ollama(base_url, str(phase_config["model_name"]))
     return {
         "phase": phase,
         "platform": platform.platform(),
@@ -167,7 +185,7 @@ def main() -> int:
     parser.add_argument("--log", type=Path, required=True)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--phase", choices=PHASE_EXPECTATIONS, required=True)
-    parser.add_argument("--ollama-url", default="http://127.0.0.1:11434")
+    parser.add_argument("--ollama-url", help="optional loopback Ollama base URL override; default derives from Model.Endpoint")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
