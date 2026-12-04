@@ -18,10 +18,10 @@ SPEC.loader.exec_module(runner)
 HOST = {"pid": 123, "cpu_model": "Test CPU", "logical_cpus": 8, "kernel": "test-kernel"}
 
 
-def tick_line(p95: int = 10000) -> str:
+def tick_line(p95: int = 10000, bots: int = 10) -> str:
     return (
         "[INFO] Bot WorldScript update latency (last 8192 samples, overwritten=0): "
-        f"min=100us p50=2000us p95={p95}us p99=20000us max=30000us online_bots=10\n"
+        f"min=100us p50=2000us p95={p95}us p99=20000us max=30000us online_bots={bots}\n"
     )
 
 
@@ -37,6 +37,91 @@ def fake_capture(pid, duration, interval, output):
 
 
 class LinuxLoadPhaseRunnerTests(unittest.TestCase):
+    def test_l3_250_runs_without_10_bot_baseline_and_requires_five_windows(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = root / "worldserver.log"
+            config = root / "worldserver.conf"
+            output = root / "l3-250"
+            log.write_text("", encoding="utf-8")
+            config.write_text("config", encoding="utf-8")
+
+            def capture_and_append(pid, duration, interval, resource_path):
+                result = fake_capture(pid, duration, interval, resource_path)
+                model_line = (
+                    "[INFO] HumanLike model metrics: workers=4/4 active=0, queue_depth=0, "
+                    "failures=0, handler_exceptions=0, provider_exceptions=0, "
+                    "result_mailbox_dropped=0, advisory_depth=0, advisory_dropped_full=0, "
+                    "advisory_expired=0, advisory_rejected=0, queue_wait_samples=5, "
+                    "queue_wait_p50_us=100, queue_wait_p95_us=200, queue_wait_p99_us=300, "
+                    "provider_latency_samples=5, provider_latency_p50_us=500, "
+                    "provider_latency_p95_us=1000, provider_latency_p99_us=1500, "
+                    "end_to_end_samples=5, end_to_end_p50_us=600, "
+                    "end_to_end_p95_us=1200, end_to_end_p99_us=1800\\n"
+                )
+                with log.open("a", encoding="utf-8") as stream:
+                    stream.write(tick_line(bots=250) * 5)
+                    stream.write(model_line * 5)
+                return result
+
+            with patch.object(runner.sys, "platform", "linux"):
+                with patch.object(runner, "run_preflight", return_value={
+                    "host": HOST, "platform": "Linux-test",
+                    "phase_config": {"workers": 4, "model_enabled": True, "social_enabled": True},
+                    "ollama": {"installed": True},
+                }):
+                    with patch.object(runner, "capture", side_effect=capture_and_append):
+                        report = runner.run_phase(
+                            pid=123, log_path=log, config_path=config, phase="L3-250",
+                            bots=250, duration=900, interval=1, output_dir=output,
+                            ollama_url=None, baseline_report=None,
+                            commit_sha="module-sha", core_sha="core-sha",
+                        )
+            self.assertTrue(report["acceptance_pass"])
+            self.assertEqual(report["online_bots_observed"], [250] * 5)
+            self.assertEqual(report["model_summary"]["windows"], 5)
+
+    def test_l3_500_requires_the_250_bot_report_and_exact_population(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            baseline = root / "l3-250.json"
+            baseline.write_text(json.dumps({
+                "phase": "L3-250", "online_bots": 250, "host": HOST,
+                "tick_summary": {"worst_p95_us": 12000},
+                "model_summary": {"provider_latency_p95_us": 1000},
+                "resource": {"cpu_p95_pct": 80, "rss_p95_mb": 5000},
+            }), encoding="utf-8")
+            log = root / "worldserver.log"
+            config = root / "worldserver.conf"
+            log.write_text("", encoding="utf-8")
+            config.write_text("config", encoding="utf-8")
+            with patch.object(runner.sys, "platform", "linux"):
+                with patch.object(runner, "run_preflight", return_value={
+                    "host": HOST, "platform": "Linux-test",
+                    "phase_config": {"workers": 4}, "ollama": {"installed": True},
+                }):
+                    with patch.object(runner, "capture", side_effect=fake_capture):
+                        with self.assertRaisesRegex(ValueError, "requires exactly 500"):
+                            runner.run_phase(
+                                pid=123, log_path=log, config_path=config, phase="L3-500",
+                                bots=250, duration=900, interval=1, output_dir=root / "out",
+                                ollama_url=None, baseline_report=baseline,
+                                commit_sha="module-sha", core_sha="core-sha",
+                            )
+            with patch.object(runner.sys, "platform", "linux"):
+                with patch.object(runner, "run_preflight", return_value={
+                    "host": HOST, "platform": "Linux-test",
+                    "phase_config": {"workers": 4}, "ollama": {"installed": True},
+                }):
+                    with patch.object(runner, "capture", side_effect=fake_capture):
+                        with self.assertRaisesRegex(ValueError, "requires a L3-250"):
+                            runner.run_phase(
+                                pid=123, log_path=log, config_path=config, phase="L3-500",
+                                bots=500, duration=900, interval=1, output_dir=root / "out2",
+                                ollama_url=None, baseline_report=None,
+                                commit_sha="module-sha", core_sha="core-sha",
+                            )
+
     def test_refuses_non_linux(self):
         with patch.object(runner.sys, "platform", "darwin"):
             with self.assertRaisesRegex(RuntimeError, "Linux-only"):
