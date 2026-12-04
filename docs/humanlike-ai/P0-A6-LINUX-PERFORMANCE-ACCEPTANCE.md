@@ -147,6 +147,17 @@ The sampler prints `LINUX_LOAD_CAPTURE=CREATED`; this means only that a CSV was 
 
 For A2 and A3, pass the A1 JSON report using `--baseline-report`. A1 is valid only when its WorldScript latency windows are present. The model metrics are expected to be absent in A1 and required in A2/A3.
 
+## Model inference latency telemetry
+
+The HumanLike model worker diagnostics now emit bounded-window latency percentiles, in microseconds:
+- `queue_wait_*_us`: time from request enqueue timestamp to worker pickup.
+- `provider_latency_*_us`: time spent inside the provider `Generate()` call (including HTTP transport and local inference wait).
+- `end_to_end_*_us`: enqueue-to-provider-completion time.
+
+Each metric family includes sample count and P50/P95/P99. The windows are fixed-memory and are summarized only during the diagnostics interval. They contain aggregate timings only: prompts, generated text, request context and Bot GUIDs are not written to these diagnostics.
+
+For A2/A3, a passing phase requires at least one measured provider-latency sample and at least three model diagnostics windows. The report records percentiles but does not impose an arbitrary absolute inference-latency ceiling; establish a suitable target from the selected Linux hardware/model and observed service quality before capacity claims.
+
 ## Required evidence
 
 For every phase preserve:
