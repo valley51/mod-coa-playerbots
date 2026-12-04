@@ -100,12 +100,13 @@ class LinuxLoadPhaseRunnerTests(unittest.TestCase):
                 result = fake_capture(pid, duration, interval, resource_path)
                 with log.open("a", encoding="utf-8") as stream:
                     stream.write(tick_line(12000) * 3)
-                    stream.write(
+                    model_line = (
                         "[INFO] HumanLike model metrics: workers=1/1 active=0, queue_depth=0, "
                         "failures=0, handler_exceptions=0, result_mailbox_dropped=0, "
                         "advisory_depth=0, advisory_dropped_full=0, advisory_expired=0, "
-                        "advisory_rejected=0\n"
+                        "advisory_rejected=0\\n"
                     )
+                    stream.write(model_line * 3)
                 return result
 
             with patch.object(runner.sys, "platform", "linux"):
