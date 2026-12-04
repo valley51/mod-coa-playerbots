@@ -3,6 +3,7 @@
 
 #include "humanlike/ModelRequestQueue.h"
 #include "humanlike/ModelResultMailbox.h"
+#include "humanlike/TickLatencyWindow.h"
 
 #include <algorithm>
 #include <atomic>
@@ -31,6 +32,9 @@ namespace HumanLike
         std::uint64_t cancelled = 0;
         std::uint64_t mailboxDrops = 0;
         std::uint64_t providerExceptions = 0;
+        TickLatencySnapshot queueWaitLatency;
+        TickLatencySnapshot providerLatency;
+        TickLatencySnapshot endToEndLatency;
         std::size_t workerCount = 0;
         std::size_t activeWorkers = 0;
         bool running = false;
@@ -146,6 +150,9 @@ namespace HumanLike
             ModelWorkerPoolMetrics result = _metrics;
             result.workerCount = _workerCount.load(std::memory_order_acquire);
             result.activeWorkers = _activeWorkers.load(std::memory_order_relaxed);
+            result.queueWaitLatency = _queueWaitLatency.Snapshot();
+            result.providerLatency = _providerLatency.Snapshot();
+            result.endToEndLatency = _endToEndLatency.Snapshot();
             result.running = IsRunning();
             return result;
         }
@@ -176,6 +183,10 @@ namespace HumanLike
                 }
 
                 _activeWorkers.fetch_add(1, std::memory_order_relaxed);
+                std::uint64_t const providerStartedAtMs = NowMs();
+                std::uint64_t const queueWaitUs = providerStartedAtMs >= request.createdAtMs
+                    ? (providerStartedAtMs - request.createdAtMs) * 1000 : 0;
+                auto const providerStarted = std::chrono::steady_clock::now();
                 ModelResult result;
                 ModelProviderStatus status = ModelProviderStatus::InternalError;
                 bool providerException = false;
@@ -189,7 +200,19 @@ namespace HumanLike
                     providerException = true;
                 }
 
+                auto const providerElapsedUs =
+                    std::chrono::duration_cast<std::chrono::microseconds>(
+                        std::chrono::steady_clock::now() - providerStarted).count();
                 std::uint64_t const completedAt = NowMs();
+                std::uint64_t const endToEndUs = completedAt >= request.createdAtMs
+                    ? (completedAt - request.createdAtMs) * 1000 : 0;
+                {
+                    std::lock_guard<std::mutex> lock(_metricsMutex);
+                    _queueWaitLatency.Add(queueWaitUs);
+                    _providerLatency.Add(static_cast<std::uint64_t>(
+                        std::max<std::int64_t>(0, providerElapsedUs)));
+                    _endToEndLatency.Add(endToEndUs);
+                }
                 bool const cancelled = request.cancellation.IsCancelled() ||
                     status == ModelProviderStatus::Cancelled ||
                     _stopping.load(std::memory_order_acquire);
@@ -283,6 +306,9 @@ namespace HumanLike
         std::mutex _waitMutex;
         std::condition_variable _workAvailable;
         ModelWorkerPoolMetrics _metrics;
+        TickLatencyWindow _queueWaitLatency;
+        TickLatencyWindow _providerLatency;
+        TickLatencyWindow _endToEndLatency;
     };
 }
 
