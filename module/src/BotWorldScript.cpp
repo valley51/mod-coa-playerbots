@@ -381,7 +381,7 @@ private:
         LOG_INFO("module.coa-playerbots",
             "HumanLike model metrics: workers={}/{} active={}, queue_depth={}, "
             "queued={}, coalesced={}, cache_hits={}, completed={}, success={}, "
-            "failures={}, invalid={}, cancelled={}, result_mailbox_depth={}, "
+            "failures={}, invalid={}, provider_exceptions={}, cancelled={}, result_mailbox_depth={}, "
             "result_mailbox_dropped={}, delivered={}, invalidated={}, handler_exceptions={}, "
             "advisory_depth={}, advisory_stored={}, advisory_consumed={}, "
             "advisory_replaced={}, advisory_dropped_full={}, advisory_expired={}, advisory_rejected={}, "
@@ -393,7 +393,7 @@ private:
             metrics.queue.coalesced, metrics.queue.cacheHits,
             metrics.workers.completed, metrics.workers.providerSuccess,
             metrics.workers.providerFailures, metrics.workers.invalidResults,
-            metrics.workers.cancelled, metrics.mailbox.depth,
+            metrics.workers.providerExceptions, metrics.workers.cancelled, metrics.mailbox.depth,
             metrics.workers.mailboxDrops, metrics.delivered,
             metrics.invalidated, metrics.handlerExceptions,
             inboxMetrics.depth, inboxMetrics.stored, inboxMetrics.consumed,
