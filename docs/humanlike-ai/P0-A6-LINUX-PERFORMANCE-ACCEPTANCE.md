@@ -107,7 +107,7 @@ The process returns exit code 0 for a passing report, 2 for a completed but fail
 
 ## Single phase capture
 
-Create a distinct artifact set for each phase. Confirm the actual Bot count and config before starting. The runner records `--bots` as operator-supplied metadata; it does not independently query the live worldserver Bot count. Verify the count through the server's trusted in-game/admin view and preserve that evidence with the phase artifacts. Do not change Bot count or unrelated server settings during a phase.
+Create a distinct artifact set for each phase. Confirm the actual Bot count and config before starting. The runner records `--bots` as the operator's expected count and cross-checks it against the authoritative `online_bots` field emitted by `BotMgr::GetOnlineBotCount()` in every WorldScript diagnostics window. The report fails if the field is absent, changes during the phase, or differs from `--bots`. Preserve the server log slice as the evidence source. Do not change Bot count or unrelated server settings during a phase.
 
 ```bash
 mkdir -p artifacts/linux-m6
@@ -146,6 +146,15 @@ The sampler prints `LINUX_LOAD_CAPTURE=CREATED`; this means only that a CSV was 
 | L5 | Stable target | Production-like | Fixed | Production-like | 24–72 hours |
 
 For A2 and A3, pass the A1 JSON report using `--baseline-report`. A1 is valid only when its WorldScript latency windows are present. The model metrics are expected to be absent in A1 and required in A2/A3.
+
+## Online Bot count evidence
+
+The WorldScript tick diagnostic appends `online_bots=<count>`, sourced from `BotMgr::GetOnlineBotCount()`. The method counts tracked bot sessions with a live Player and does not allocate a temporary vector. The report records every observed count and requires:
+- a count on every WorldScript diagnostics window;
+- one stable count across the captured phase;
+- exact equality with the operator-supplied `--bots` expected value.
+
+A missing field (including logs produced by older binaries), a count change during the sample, or an argument mismatch fails acceptance. The runner does not spawn or despawn Bots; operators must hold the target population steady for each phase.
 
 ## Model inference latency telemetry
 
