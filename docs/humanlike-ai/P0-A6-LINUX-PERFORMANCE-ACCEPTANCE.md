@@ -55,6 +55,56 @@ python3 tools/linux_load_preflight.py \
 
 Use `--phase A2-model` or `--phase A3-social` for model phases. A2 requires model enabled, SocialChat disabled and exactly one worker. A3 requires model and SocialChat enabled and exactly one worker. A1 requires model and SocialChat disabled. Model phases also require the configured model to appear in Ollama's installed model list. The preflight output records `live_load_started: false`; it is not a load test and does not constitute performance acceptance.
 
+## Automated phase runner
+
+Use `tools/run_linux_load_phase.py` for the controlled evidence capture. It:
+1. Enforces Linux-only execution.
+2. Runs the read-only phase preflight.
+3. Opens the existing worldserver log and records its current byte offset.
+4. Samples process CPU/RSS/cgroup memory for the requested interval.
+5. Saves only log bytes appended during that capture.
+6. Produces phase JSON and Markdown reports.
+7. Requires a matching A1 baseline for A2/A3 (same Bot count, CPU model and logical CPU count).
+
+The runner does not create Bots, generate chat traffic, restart services, edit configuration, or send model prompts. Configure the selected phase manually before running it; for A3, start the separately approved controlled chat workload yourself.
+
+A1 example:
+
+```bash
+PID="$(pgrep -n -x worldserver)"
+python3 tools/run_linux_load_phase.py \
+  --pid "$PID" \
+  --log /absolute/path/to/worldserver.log \
+  --config /absolute/path/to/worldserver.conf \
+  --phase A1-no-model \
+  --bots 10 \
+  --duration 600 \
+  --interval 1 \
+  --output-dir artifacts/linux-m6 \
+  --commit-sha "$(git -C /path/to/mod-coa-playerbots rev-parse HEAD)" \
+  --core-sha "$(git -C /path/to/CoA rev-parse HEAD)"
+```
+
+A2 example (requires the A1 JSON produced above):
+
+```bash
+PID="$(pgrep -n -x worldserver)"
+python3 tools/run_linux_load_phase.py \
+  --pid "$PID" \
+  --log /absolute/path/to/worldserver.log \
+  --config /absolute/path/to/worldserver.conf \
+  --phase A2-model \
+  --bots 10 \
+  --duration 600 \
+  --interval 1 \
+  --baseline-report artifacts/linux-m6/A1-no-model-report.json \
+  --output-dir artifacts/linux-m6
+```
+
+A3 uses `--phase A3-social` and the same A1 baseline. It does not create the controlled chat traffic; use the approved test harness separately and document its rate. Each phase creates `<phase>-preflight.json`, `<phase>-resources.csv`, `<phase>-worldserver.log`, `<phase>-report.json`, and `<phase>-report.md`.
+
+The process returns exit code 0 for a passing report, 2 for a completed but failing acceptance report, and 1 for an execution/preflight error. A report is PASS only if all checks pass, including at least three WorldScript metric windows. A1/A2/A3 remain 10-Bot validation phases; do not use these results to claim larger capacity.
+
 ## Single phase capture
 
 Create a distinct artifact set for each phase. Confirm the actual Bot count and config before starting. Do not change Bot count or unrelated server settings during a phase.
