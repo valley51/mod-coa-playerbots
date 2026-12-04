@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "linux_deployment_preflight.py"
+SCRIPT = Path(__file__).resolve().parents[2] / "tools" / "linux_deployment_preflight.py"
 SPEC = importlib.util.spec_from_file_location("linux_deployment_preflight", SCRIPT)
 assert SPEC and SPEC.loader
 preflight = importlib.util.module_from_spec(SPEC)
