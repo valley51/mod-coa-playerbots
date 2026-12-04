@@ -833,6 +833,15 @@ std::vector<Player*> BotMgr::GetOnlineBots() const
     return bots;
 }
 
+uint32 BotMgr::GetOnlineBotCount() const
+{
+    uint32 count = 0;
+    for (WorldSession* session : _botSessions)
+        if (session && session->GetPlayer())
+            ++count;
+    return count;
+}
+
 void BotMgr::TryFollowLeaderAcrossMaps(WorldSession* session)
 {
     Player* bot = session->GetPlayer();
