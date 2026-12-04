@@ -45,9 +45,9 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "linux-resources.csv"
             path.write_text(
-                "elapsed_s,cpu_pct,cpu_cores,cpu_host_pct,rss_mb,cgroup_memory_current_mb,cgroup_memory_limit_mb\\n"
-                "1,150,1.5,18.75,512,600,2048\\n"
-                "2,200,2.0,25.00,520,620,2048\\n",
+                "elapsed_s,cpu_pct,cpu_cores,cpu_host_pct,rss_mb,cgroup_memory_current_mb,cgroup_memory_limit_mb\n"
+                "1,150,1.5,18.75,512,600,2048\n"
+                "2,200,2.0,25.00,520,620,2048\n",
                 encoding="utf-8",
             )
             summary = parse_resource_csv(path)
