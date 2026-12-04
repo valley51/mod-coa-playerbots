@@ -136,7 +136,7 @@ class LinuxLoadPhaseRunnerTests(unittest.TestCase):
                             ollama_url=None, baseline_report=baseline,
                             commit_sha="module-sha", core_sha="core-sha",
                         )
-            self.assertTrue(report["acceptance_pass"])
+            self.assertTrue(report["acceptance_pass"], report["checks"])
             self.assertEqual(report["online_bots_observed"], [500] * 5)
             self.assertEqual(report["scale_comparison"]["from_bots"], 250)
             self.assertEqual(report["scale_comparison"]["to_bots"], 500)
