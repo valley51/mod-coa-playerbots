@@ -54,6 +54,38 @@ class LinuxLoadPreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected 1"):
             preflight.validate_phase_config(values, "A2-model")
 
+    def test_l3_250_requires_model_social_and_bounded_workers(self):
+        values = {
+            preflight.CONFIG_KEYS["model_enabled"]: "true",
+            preflight.CONFIG_KEYS["social_enabled"]: "true",
+            preflight.CONFIG_KEYS["workers"]: "4",
+            preflight.CONFIG_KEYS["model_name"]: "llama3.2:3b",
+        }
+        result = preflight.validate_phase_config(values, "L3-250")
+        self.assertTrue(result["model_enabled"])
+        self.assertTrue(result["social_enabled"])
+        self.assertEqual(result["workers"], 4)
+
+    def test_l3_rejects_worker_count_outside_implementation_bound(self):
+        values = {
+            preflight.CONFIG_KEYS["model_enabled"]: "true",
+            preflight.CONFIG_KEYS["social_enabled"]: "true",
+            preflight.CONFIG_KEYS["workers"]: "5",
+            preflight.CONFIG_KEYS["model_name"]: "llama3.2:3b",
+        }
+        with self.assertRaisesRegex(ValueError, "expected 1..4"):
+            preflight.validate_phase_config(values, "L3-500")
+
+    def test_l3_rejects_social_chat_disabled(self):
+        values = {
+            preflight.CONFIG_KEYS["model_enabled"]: "true",
+            preflight.CONFIG_KEYS["social_enabled"]: "false",
+            preflight.CONFIG_KEYS["workers"]: "2",
+            preflight.CONFIG_KEYS["model_name"]: "llama3.2:3b",
+        }
+        with self.assertRaisesRegex(ValueError, "conflicts with L3-250"):
+            preflight.validate_phase_config(values, "L3-250")
+
     def test_ollama_preflight_uses_configured_loopback_port(self):
         self.assertEqual(
             preflight.ollama_base_url("http://127.0.0.1:11435/api/generate"),
