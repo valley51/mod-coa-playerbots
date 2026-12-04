@@ -81,6 +81,24 @@ class LinuxLoadPhaseRunnerTests(unittest.TestCase):
             markdown = (output / "A1-no-model-report.md").read_text()
             self.assertIn("Acceptance: **PASS**", markdown)
 
+    def test_a1_markdown_marks_absent_model_metrics_as_expected(self):
+        report = {
+            "phase": "A1-no-model", "online_bots": 10, "acceptance_pass": True,
+            "commit_sha": None, "core_sha": None,
+            "host": {"cpu_model": "Test CPU", "logical_cpus": 8, "kernel": "test"},
+            "resource": {}, "tick_summary": {"windows": 3, "worst_p95_us": 10000,
+                "worst_p99_us": 20000, "overwritten_samples_total": 0},
+            "model_summary": {"windows": 0, "provider_failures": 0,
+                "handler_exceptions": 0, "max_request_queue_depth": 0,
+                "max_advisory_inbox_depth": 0, "result_mailbox_drops": 0,
+                "advisory_drops": 0},
+            "checks": {"model_metrics_present": False, "model_metrics_required": False},
+            "artifacts": {"resources": "r.csv", "log_slice": "l.log", "preflight": "p.json"},
+        }
+        markdown = runner.render_markdown(report)
+        self.assertIn("N/A (expected for A1)", markdown)
+        self.assertIn("Acceptance: **PASS**", markdown)
+
     def test_a2_requires_matching_a1_baseline_and_reports_regression(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
