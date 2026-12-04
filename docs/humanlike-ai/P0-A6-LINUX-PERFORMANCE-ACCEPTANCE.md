@@ -30,6 +30,34 @@ CSV columns:
 
 The CSV retains the `elapsed_s,cpu_pct,rss_mb` columns required by the existing cross-platform report analyzer. Do not compare Linux CPU percentages directly with macOS `ps %CPU` unless the measurement semantics are normalized first.
 
+## L0 deployment artifact preflight
+
+Before any L1 Bot test, run the read-only deployment preflight on the designated Linux test host. It verifies:
+- Linux platform and Python version.
+- The exact CoA core and module Git HEADs supplied by the operator.
+- Required CoA API surface and byte-for-byte module source mirror.
+- A runnable 64-bit ELF `worldserver` binary matching the host architecture.
+- Dynamic library dependencies (no unresolved `not found` entries).
+- Safe initial config: `CoaBots.Enable=1`, model runtime disabled, SocialChat disabled.
+- Core/module worktree status and the resolved artifact paths.
+
+It does not start or stop worldserver, restart services, change config, create Bots, or generate traffic. It records the worldserver binary SHA-256 so the exact artifact can be tied to later phase evidence. A PASS means the deployment artifacts are structurally ready for a controlled server start; it is not a full-build proof or a performance result.
+
+Example:
+
+```bash
+python3 tools/linux_deployment_preflight.py \
+  --core-root /srv/coa/azerothcore-wotlk-coa \
+  --module-root /srv/coa/mod-coa-playerbots \
+  --worldserver /srv/coa/azerothcore-wotlk-coa/build/bin/worldserver \
+  --config /srv/coa/azerothcore-wotlk-coa/etc/worldserver.conf \
+  --expected-core-sha "$(git -C /srv/coa/azerothcore-wotlk-coa rev-parse HEAD)" \
+  --expected-module-sha "$(git -C /srv/coa/mod-coa-playerbots rev-parse HEAD)" \
+  --output artifacts/linux-m6/l0-preflight.json
+```
+
+The module source mirror must be synchronized before this check. If the core working tree contains required local API patches, preserve its status/diff as part of the build evidence rather than silently discarding them.
+
 ## Read-only phase preflight
 
 Before each live phase, run the preflight on the designated Linux test server. It refuses to run on macOS/Windows and does not start load, change config, restart services, or issue model generation requests.
