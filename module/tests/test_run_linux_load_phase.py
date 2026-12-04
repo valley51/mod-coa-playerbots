@@ -130,7 +130,7 @@ class LinuxLoadPhaseRunnerTests(unittest.TestCase):
                         "queue_wait_p95_us=200, queue_wait_p99_us=300, provider_latency_samples=3, "
                         "provider_latency_p50_us=500, provider_latency_p95_us=1000, "
                         "provider_latency_p99_us=1500, end_to_end_samples=3, "
-                        "end_to_end_p50_us=600, end_to_end_p95_us=1200, end_to_end_p99_us=1800\\n"
+                        "end_to_end_p50_us=600, end_to_end_p95_us=1200, end_to_end_p99_us=1800\n"
                     )
                     stream.write(model_line * 3)
                 return result
