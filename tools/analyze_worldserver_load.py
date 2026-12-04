@@ -186,7 +186,7 @@ def main() -> int:
     parser.add_argument("--log", type=Path, required=True, help="worldserver log file")
     parser.add_argument("--resources", type=Path, required=True, help="resource CSV from capture_worldserver_resources.py")
     parser.add_argument("--bots", type=int, required=True, help="actual online Bot count during the sample")
-    parser.add_argument("--phase", required=True, help="e.g. A1-no-model, A2-model, A3-social")
+    parser.add_argument("--phase", required=True, help="e.g. L3-250, L3-500 (A1/A2/A3 remain legacy diagnostic phases)")
     parser.add_argument("--baseline-report", type=Path, help="optional A1 report JSON for same-host comparison")
     parser.add_argument("--output", type=Path, default=Path("worldserver-load-report.json"))
     args = parser.parse_args()
