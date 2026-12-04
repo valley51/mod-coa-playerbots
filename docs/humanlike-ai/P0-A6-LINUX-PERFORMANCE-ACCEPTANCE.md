@@ -80,6 +80,7 @@ Before each live phase, run the preflight on the designated Linux test server. I
 
 The preflight checks:
 - Linux platform, Python version, target PID and executable name (`worldserver`).
+- For L3, Bot master switch and spawn auto-login enabled, spawn cap 500–1,000, batch size 1–5 and batch interval 500–60,000 ms.
 - Readable worldserver log and selected config file.
 - Phase-specific model/social toggles and worker count.
 - For A2/A3 only, loopback Ollama `/api/tags` reachability and configured model presence; the port is derived from `CoaBots.HumanLike.Model.Endpoint` unless an explicit loopback override is supplied.
@@ -219,7 +220,7 @@ Before the 250-Bot phase:
 - Set `CoaBots.HumanLike.SocialChat.Enable = 1`.
 - Set `CoaBots.HumanLike.Model.Workers = 2`.
 - Confirm the Ollama model is installed and reachable on the configured loopback endpoint.
-- Keep the existing gradual spawn safety settings: `CoaBots.RandomSpawn.BatchSize = 5`, `CoaBots.RandomSpawn.BatchIntervalMs = 500`; do not raise the spawn cap or accelerate batches to force the population online.
+- Keep the existing gradual spawn safety settings: `CoaBots.RandomSpawn.MaxCount = 1000`, `CoaBots.RandomSpawn.AutoLogin = 1`, `CoaBots.RandomSpawn.BatchSize = 5`, `CoaBots.RandomSpawn.BatchIntervalMs = 500`; L3 preflight rejects a batch size above 5 or interval below 500 ms. Do not accelerate batches to force the population online.
 
 Use the existing admin command `.botcmd spawnrandom 250` on the test realm, then wait until the authoritative WorldScript diagnostics report exactly 250 online Bots. The phase runner does not create Bots. Keep the population stable throughout the capture.
 
