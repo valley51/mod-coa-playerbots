@@ -140,7 +140,7 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
     if phase == "L3-250" and baseline_report is not None:
         raise ValueError("L3-250 is the first capacity stage and must not use a baseline report")
     if phase == "L3-500" and baseline_report is None:
-        raise ValueError("L3-500 requires the preceding L3-250 --baseline-report")
+        raise ValueError("L3-500 requires a L3-250 baseline report")
 
     output_dir.mkdir(parents=True, exist_ok=True)
     preflight_path = output_dir / f"{phase}-preflight.json"
@@ -203,7 +203,7 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
             raise ValueError(f"{phase} requires a {expected_baseline_phase} baseline report")
         expected_baseline_bots = 250 if phase == "L3-500" else bots
         if baseline.get("online_bots") != expected_baseline_bots:
-            raise ValueError("baseline Bot count does not match the required preceding stage")
+            raise ValueError("baseline Bot count must match current phase Bot count and required preceding stage")
         baseline_host = baseline.get("host", {})
         current_host = preflight["host"]
         host_identity_fields = ("cpu_model", "logical_cpus", "kernel", "memory_total_bytes")
