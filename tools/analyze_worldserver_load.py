@@ -38,7 +38,10 @@ def parse_log(text: str) -> dict:
 
 def parse_resource_csv(path: Path) -> dict:
     cpus: list[float] = []
+    host_cpus: list[float] = []
     rss_values: list[float] = []
+    cgroup_current: list[float] = []
+    cgroup_limits: list[float] = []
     with path.open(newline="", encoding="utf-8") as stream:
         reader = csv.DictReader(stream)
         required = {"elapsed_s", "cpu_pct", "rss_mb"}
@@ -51,6 +54,17 @@ def parse_resource_csv(path: Path) -> dict:
                 raise ValueError("resource CSV contains invalid CPU/RSS values")
             cpus.append(cpu)
             rss_values.append(rss)
+            for column, target in (
+                ("cpu_host_pct", host_cpus),
+                ("cgroup_memory_current_mb", cgroup_current),
+                ("cgroup_memory_limit_mb", cgroup_limits),
+            ):
+                raw = row.get(column, "")
+                if raw not in (None, ""):
+                    value = float(raw)
+                    if not math.isfinite(value) or value < 0:
+                        raise ValueError(f"resource CSV contains invalid {column} values")
+                    target.append(value)
     if not cpus:
         raise ValueError("resource CSV contains no samples")
 
@@ -59,7 +73,7 @@ def parse_resource_csv(path: Path) -> dict:
         rank = max(1, (len(ordered) * percent + 99) // 100)
         return ordered[min(len(ordered), rank) - 1]
 
-    return {
+    summary = {
         "samples": len(cpus),
         "cpu_avg_pct": statistics.fmean(cpus),
         "cpu_p95_pct": pct(cpus, 95),
@@ -68,7 +82,16 @@ def parse_resource_csv(path: Path) -> dict:
         "rss_p95_mb": pct(rss_values, 95),
         "rss_max_mb": max(rss_values),
     }
-
+    if host_cpus:
+        summary["cpu_host_avg_pct"] = statistics.fmean(host_cpus)
+        summary["cpu_host_p95_pct"] = pct(host_cpus, 95)
+        summary["cpu_host_max_pct"] = max(host_cpus)
+    if cgroup_current:
+        summary["cgroup_memory_current_p95_mb"] = pct(cgroup_current, 95)
+        summary["cgroup_memory_current_max_mb"] = max(cgroup_current)
+    if cgroup_limits:
+        summary["cgroup_memory_limit_max_mb"] = max(cgroup_limits)
+    return summary
 
 def build_report(log_text: str, resource_summary: dict, bots: int, phase: str) -> dict:
     if bots < 0:
