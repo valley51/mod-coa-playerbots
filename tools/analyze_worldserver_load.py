@@ -108,6 +108,7 @@ def build_report(log_text: str, resource_summary: dict, bots: int, phase: str) -
     max_advisory_depth = max((item.get("advisory_depth", 0) for item in model_windows), default=0)
     cumulative_model_failures = max((item.get("failures", 0) for item in model_windows), default=0)
     cumulative_handler_exceptions = max((item.get("handler_exceptions", 0) for item in model_windows), default=0)
+    cumulative_provider_exceptions = max((item.get("provider_exceptions", 0) for item in model_windows), default=0)
     cumulative_result_drops = max((item.get("result_mailbox_dropped", 0) for item in model_windows), default=0)
     cumulative_advisory_drops = max((item.get("advisory_dropped_full", 0) + item.get("advisory_expired", 0) + item.get("advisory_rejected", 0) for item in model_windows), default=0)
     phase_uses_model = phase.lower() not in {"a1-no-model", "baseline-no-model", "no-model"}
@@ -123,6 +124,7 @@ def build_report(log_text: str, resource_summary: dict, bots: int, phase: str) -
             "windows": len(model_windows),
             "provider_failures": cumulative_model_failures,
             "handler_exceptions": cumulative_handler_exceptions,
+            "provider_exceptions": cumulative_provider_exceptions,
             "max_request_queue_depth": max_queue_depth,
             "max_advisory_inbox_depth": max_advisory_depth,
             "result_mailbox_drops": cumulative_result_drops,
@@ -153,6 +155,7 @@ def build_report(log_text: str, resource_summary: dict, bots: int, phase: str) -
             "tick_p99_below_100ms": worst_tick_p99 < 100000,
             "tick_sample_overwrites_zero": max_tick_overwritten == 0,
             "handler_exceptions_zero": (not phase_uses_model) or (bool(model_windows) and cumulative_handler_exceptions == 0),
+            "provider_exceptions_zero": (not phase_uses_model) or (bool(model_windows) and cumulative_provider_exceptions == 0),
             "provider_failures_zero": (not phase_uses_model) or (bool(model_windows) and cumulative_model_failures == 0),
             "request_queue_empty_at_last_sample": (not phase_uses_model) or (bool(model_windows) and latest_model.get("queue_depth", 0) == 0),
             "advisory_inbox_empty_at_last_sample": (not phase_uses_model) or (bool(model_windows) and latest_model.get("advisory_depth", 0) == 0),
