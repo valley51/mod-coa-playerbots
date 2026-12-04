@@ -107,7 +107,7 @@ The process returns exit code 0 for a passing report, 2 for a completed but fail
 
 ## Single phase capture
 
-Create a distinct artifact set for each phase. Confirm the actual Bot count and config before starting. Do not change Bot count or unrelated server settings during a phase.
+Create a distinct artifact set for each phase. Confirm the actual Bot count and config before starting. The runner records `--bots` as operator-supplied metadata; it does not independently query the live worldserver Bot count. Verify the count through the server's trusted in-game/admin view and preserve that evidence with the phase artifacts. Do not change Bot count or unrelated server settings during a phase.
 
 ```bash
 mkdir -p artifacts/linux-m6
