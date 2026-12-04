@@ -133,6 +133,8 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
     expected_bots = {"L3-250": 250, "L3-500": 500}.get(phase)
     if expected_bots is not None and bots != expected_bots:
         raise ValueError(f"{phase} requires exactly {expected_bots} online Bots; got {bots}")
+    if phase.startswith("L3-") and (not commit_sha or not core_sha):
+        raise ValueError("L3 phases require explicit module --commit-sha and CoA --core-sha")
     if phase == "A1-no-model" and baseline_report is not None:
         raise ValueError("A1 must not use a baseline report")
     if phase in {"A2-model", "A3-social"} and baseline_report is None:
@@ -210,6 +212,10 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
         if any(baseline_host.get(key) != current_host.get(key) for key in host_identity_fields):
             raise ValueError("baseline host identity (CPU/kernel/RAM) does not match")
         if phase == "L3-500":
+            if baseline.get("commit_sha") != commit_sha or baseline.get("core_sha") != core_sha:
+                raise ValueError("L3-500 must use the same module and CoA core SHAs as L3-250")
+            if baseline.get("config_sha256") != report.get("config_sha256"):
+                raise ValueError("L3-500 must use the same worldserver config as L3-250")
             previous_config = baseline.get("phase_config", {})
             current_config = preflight.get("phase_config", {})
             for key in ("model_name", "workers", "endpoint"):
