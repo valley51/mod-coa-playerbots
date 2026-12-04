@@ -42,7 +42,7 @@ def inspect_elf(binary: Path) -> dict[str, object]:
         raise ValueError(f"worldserver binary is missing or not executable: {binary}")
     with binary.open("rb") as stream:
         data = stream.read(64)
-    if len(data) < 20 or data[:4] != b"\\x7fELF":
+    if len(data) < 20 or data[:4] != b"\x7fELF":
         raise ValueError("worldserver artifact is not an ELF executable")
     elf_class = data[4]
     byte_order = data[5]
