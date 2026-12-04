@@ -150,6 +150,7 @@ jobs:
           python3 -B module/tests/test_worldserver_resource_capture.py
           python3 -B module/tests/test_worldserver_resource_capture_linux.py
           python3 -B module/tests/test_linux_load_preflight.py
+          python3 -B module/tests/test_run_linux_load_phase.py
           python3 -B module/tests/test_analyze_worldserver_load.py
 
   windows-msvc-tests:
