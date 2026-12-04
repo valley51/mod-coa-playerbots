@@ -39,7 +39,8 @@ def render_markdown(report: dict) -> str:
         f"# Worldserver load report — {report['phase']}",
         "",
         f"- Acceptance: **{'PASS' if report['acceptance_pass'] else 'FAIL'}**",
-        f"- Bot count: {report['online_bots']} (operator-supplied; verify against live server)",
+        f"- Bot count: {report['online_bots']} (operator argument; server-observed: {report.get('online_bots_observed', [])})",
+        f"- Bot count source: {report.get('bot_count_source', 'unverified')}",
         f"- Commit: `{report.get('commit_sha') or 'not supplied'}`",
         f"- CoA core commit: `{report.get('core_sha') or 'not supplied'}`",
         f"- Host: {report['host'].get('cpu_model', 'unknown')} / "
@@ -145,7 +146,7 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
     report = build_report(log_text, resources, bots, phase)
     report["host"] = preflight["host"]
     report["platform"] = preflight["platform"]
-    report["bot_count_source"] = "operator-supplied; not independently queried from worldserver"
+    report["bot_count_operator_argument"] = bots
     report["phase_config"] = preflight["phase_config"]
     report["ollama"] = preflight["ollama"]
     report["commit_sha"] = commit_sha
@@ -198,6 +199,9 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
 
     required_checks = [
         "tick_metrics_present",
+        "bot_count_metrics_present",
+        "bot_count_consistent_across_windows",
+        "bot_count_matches_operator_argument",
         "model_runtime_phase_configuration_valid",
         "tick_p95_below_50ms",
         "tick_p99_below_100ms",
