@@ -382,17 +382,20 @@ private:
             HumanLike::GlobalModelAdvisoryInbox().Metrics();
         LOG_INFO("module.coa-playerbots",
             "HumanLike model metrics: workers={}/{} active={}, queue_depth={}, "
-            "queued={}, coalesced={}, cache_hits={}, completed={}, success={}, "
+            "queued={}, coalesced={}, rejected_full={}, expired={}, queue_max_depth={}, queue_capacity={}, "
+            "cache_hits={}, completed={}, success={}, "
             "failures={}, invalid={}, provider_exceptions={}, cancelled={}, result_mailbox_depth={}, "
             "result_mailbox_dropped={}, delivered={}, invalidated={}, handler_exceptions={}, "
             "advisory_depth={}, advisory_stored={}, advisory_consumed={}, "
             "advisory_replaced={}, advisory_dropped_full={}, advisory_expired={}, advisory_rejected={}, "
+            "mailbox_capacity={}, "
             "queue_wait_samples={}, queue_wait_overwritten={}, queue_wait_p50_us={}, queue_wait_p95_us={}, queue_wait_p99_us={}, "
             "provider_latency_samples={}, provider_latency_overwritten={}, provider_latency_p50_us={}, provider_latency_p95_us={}, provider_latency_p99_us={}, "
             "end_to_end_samples={}, end_to_end_overwritten={}, end_to_end_p50_us={}, end_to_end_p95_us={}, end_to_end_p99_us={}",
             metrics.workers.activeWorkers, metrics.workers.workerCount,
             metrics.workers.running, metrics.queue.depth, metrics.queue.queued,
-            metrics.queue.coalesced, metrics.queue.cacheHits,
+            metrics.queue.coalesced, metrics.queue.rejectedFull, metrics.queue.expired,
+            metrics.queue.maxDepth, metrics.queueCapacity, metrics.queue.cacheHits,
             metrics.workers.completed, metrics.workers.providerSuccess,
             metrics.workers.providerFailures, metrics.workers.invalidResults,
             metrics.workers.providerExceptions, metrics.workers.cancelled, metrics.mailbox.depth,
@@ -401,6 +404,7 @@ private:
             inboxMetrics.depth, inboxMetrics.stored, inboxMetrics.consumed,
             inboxMetrics.replaced, inboxMetrics.droppedFull,
             inboxMetrics.droppedExpired, inboxMetrics.rejected,
+            metrics.mailboxCapacity,
             metrics.workers.queueWaitLatency.samples,
             metrics.workers.queueWaitLatency.overwritten,
             metrics.workers.queueWaitLatency.p50Us,
