@@ -261,7 +261,7 @@ python3 tools/run_linux_load_phase.py \
   --core-sha "$(git -C /srv/coa/azerothcore-wotlk-coa rev-parse HEAD)"
 ```
 
-The runner verifies the authoritative Bot count in every diagnostics window. For L3 it requires at least five WorldScript windows, five model windows, at least one provider latency sample, zero handler/provider exceptions and drops, no sample overwrites, the existing tick P95/P99 ceilings, and an empty model request queue/advisory inbox at the last sample. L3-500 also requires the passing L3-250 report and unchanged host/model/worker settings.
+The runner verifies the authoritative Bot count in every diagnostics window. For L3 it requires at least five WorldScript windows, five model windows, at least one provider latency sample, zero handler/provider exceptions, queue-full rejections, expired requests and mailbox/advisory drops, no sample overwrites, peak request queue depth within its configured capacity, the existing tick P95/P99 ceilings, and an empty model request queue/advisory inbox at the last sample. L3-500 also requires the passing L3-250 report and unchanged host/model/worker settings.
 
 Stop the test and do not advance if worldserver crashes/restarts, the Bot count becomes unstable, memory approaches the cgroup/host limit, the model queue keeps growing, provider failures/exceptions occur, mailbox/advisory drops appear, or the WorldScript P95/P99 ceilings are exceeded. Preserve the partial artifacts and logs; do not restart and silently continue the same phase.
 
