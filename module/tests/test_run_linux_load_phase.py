@@ -146,6 +146,32 @@ class LinuxLoadPhaseRunnerTests(unittest.TestCase):
             self.assertEqual(report["scale_comparison"]["to_bots"], 500)
             self.assertEqual(report["scale_comparison"]["provider_latency_p95_delta_us"], 100)
 
+    def test_l3_500_rejects_failed_l3_250_baseline(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = root / "worldserver.log"
+            config = root / "worldserver.conf"
+            baseline = root / "l3-250.json"
+            log.write_text("", encoding="utf-8")
+            config.write_text("config", encoding="utf-8")
+            baseline.write_text(json.dumps({
+                "phase": "L3-250", "online_bots": 250, "acceptance_pass": False,
+                "host": HOST,
+            }), encoding="utf-8")
+            with patch.object(runner.sys, "platform", "linux"):
+                with patch.object(runner, "run_preflight", return_value={
+                    "host": HOST, "platform": "Linux-test",
+                    "phase_config": {"workers": 2}, "ollama": {"installed": True},
+                }):
+                    with patch.object(runner, "capture", side_effect=fake_capture):
+                        with self.assertRaisesRegex(ValueError, "passing L3-250"):
+                            runner.run_phase(
+                                pid=123, log_path=log, config_path=config, phase="L3-500",
+                                bots=500, duration=1, interval=1, output_dir=root / "out",
+                                ollama_url=None, baseline_report=baseline,
+                                commit_sha="module-sha", core_sha="core-sha",
+                            )
+
     def test_l3_500_requires_the_250_bot_report_and_exact_population(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
