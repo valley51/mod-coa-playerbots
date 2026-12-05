@@ -205,6 +205,8 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
         expected_baseline_phase = "A1-no-model" if phase in {"A2-model", "A3-social"} else "L3-250"
         if baseline.get("phase") != expected_baseline_phase:
             raise ValueError(f"{phase} requires a {expected_baseline_phase} baseline report")
+        if phase == "L3-500" and baseline.get("acceptance_pass") is not True:
+            raise ValueError("L3-500 requires a passing L3-250 baseline report")
         expected_baseline_bots = 250 if phase == "L3-500" else bots
         if baseline.get("online_bots") != expected_baseline_bots:
             raise ValueError("baseline Bot count must match current phase Bot count and required preceding stage")
