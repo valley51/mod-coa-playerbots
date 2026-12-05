@@ -69,7 +69,8 @@ def render_markdown(report: dict) -> str:
         f"- Provider failures: {report['model_summary']['provider_failures']}",
         f"- Handler exceptions: {report['model_summary']['handler_exceptions']}",
         f"- Provider exceptions: {report['model_summary']['provider_exceptions']}",
-        f"- Max request queue depth: {report['model_summary']['max_request_queue_depth']}/{report['model_summary']['request_queue_capacity']}",
+        f"- Max request queue depth: {report['model_summary']['max_request_queue_depth']}/{report['model_summary']['request_queue_capacity']} "
+        f"({report['model_summary']['request_queue_utilization_pct']}% peak utilization)",
         f"- Request queue full rejections: {report['model_summary']['request_queue_rejections']}",
         f"- Request queue expired requests: {report['model_summary']['request_queue_expired']}",
         f"- Max advisory inbox depth: {report['model_summary']['max_advisory_inbox_depth']}",
