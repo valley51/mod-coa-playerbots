@@ -36,7 +36,7 @@ PHASE_EXPECTATIONS = {
     "A2-model": {"model_enabled": True, "social_enabled": False, "workers": 1},
     "A3-social": {"model_enabled": True, "social_enabled": True, "workers": 1},
     # L3 is the first capacity tier: local model and social layer enabled.
-    # Worker count is bounded by the implementation's 1..4 worker limit.
+    # L3 acceptance policy caps the worker count at 4 (the runtime supports a higher hard maximum).
     "L3-250": {"model_enabled": True, "social_enabled": True,
                "workers_min": 1, "workers_max": 4},
     "L3-500": {"model_enabled": True, "social_enabled": True,
