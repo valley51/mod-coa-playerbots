@@ -140,6 +140,9 @@ def build_report(log_text: str, resource_summary: dict, bots: int, phase: str) -
             "provider_exceptions": cumulative_provider_exceptions,
             "max_request_queue_depth": max_queue_depth,
             "request_queue_capacity": queue_capacity,
+            "request_queue_utilization_pct": (
+                round(max_queue_depth * 100.0 / queue_capacity, 2) if queue_capacity else None
+            ),
             "request_queue_rejections": cumulative_queue_rejections,
             "request_queue_expired": cumulative_queue_expired,
             "max_advisory_inbox_depth": max_advisory_depth,
