@@ -112,7 +112,10 @@ def build_report(log_text: str, resource_summary: dict, bots: int, phase: str) -
     worst_tick_p95 = max((item["p95"] for item in tick_windows), default=10**18)
     worst_tick_p99 = max((item["p99"] for item in tick_windows), default=10**18)
     max_tick_overwritten = max((item["overwritten"] for item in tick_windows), default=0)
-    max_queue_depth = max((item.get("queue_depth", 0) for item in model_windows), default=0)
+    max_queue_depth = max((item.get("queue_max_depth", item.get("queue_depth", 0)) for item in model_windows), default=0)
+    queue_capacity = max((item.get("queue_capacity", 0) for item in model_windows), default=0)
+    cumulative_queue_rejections = max((item.get("rejected_full", 0) for item in model_windows), default=0)
+    cumulative_queue_expired = max((item.get("expired", 0) for item in model_windows), default=0)
     max_advisory_depth = max((item.get("advisory_depth", 0) for item in model_windows), default=0)
     cumulative_model_failures = max((item.get("failures", 0) for item in model_windows), default=0)
     cumulative_handler_exceptions = max((item.get("handler_exceptions", 0) for item in model_windows), default=0)
@@ -136,6 +139,9 @@ def build_report(log_text: str, resource_summary: dict, bots: int, phase: str) -
             "handler_exceptions": cumulative_handler_exceptions,
             "provider_exceptions": cumulative_provider_exceptions,
             "max_request_queue_depth": max_queue_depth,
+            "request_queue_capacity": queue_capacity,
+            "request_queue_rejections": cumulative_queue_rejections,
+            "request_queue_expired": cumulative_queue_expired,
             "max_advisory_inbox_depth": max_advisory_depth,
             "result_mailbox_drops": cumulative_result_drops,
             "advisory_drops": cumulative_advisory_drops,
@@ -174,6 +180,9 @@ def build_report(log_text: str, resource_summary: dict, bots: int, phase: str) -
             "provider_exceptions_zero": (not phase_uses_model) or (bool(model_windows) and cumulative_provider_exceptions == 0),
             "provider_failures_zero": (not phase_uses_model) or (bool(model_windows) and cumulative_model_failures == 0),
             "request_queue_empty_at_last_sample": (not phase_uses_model) or (bool(model_windows) and latest_model.get("queue_depth", 0) == 0),
+            "request_queue_never_exceeded_capacity": (not phase_uses_model) or (queue_capacity > 0 and max_queue_depth <= queue_capacity),
+            "request_queue_rejections_zero": (not phase_uses_model) or (bool(model_windows) and cumulative_queue_rejections == 0),
+            "request_queue_expired_zero": (not phase_uses_model) or (bool(model_windows) and cumulative_queue_expired == 0),
             "advisory_inbox_empty_at_last_sample": (not phase_uses_model) or (bool(model_windows) and latest_model.get("advisory_depth", 0) == 0),
             "result_mailbox_drops_zero": (not phase_uses_model) or (bool(model_windows) and cumulative_result_drops == 0),
             "advisory_drops_zero": (not phase_uses_model) or (bool(model_windows) and cumulative_advisory_drops == 0),
