@@ -49,6 +49,9 @@ class AnalyzeWorldserverLoadTests(unittest.TestCase):
         self.assertEqual(report["model_summary"]["request_queue_rejections"], 0)
         self.assertTrue(report["checks"]["request_queue_never_exceeded_capacity"])
         self.assertTrue(report["checks"]["request_queue_rejections_zero"])
+        rejected_log = log.replace("rejected_full=0", "rejected_full=1")
+        rejected_report = build_report(rejected_log, {}, 10, "L3-250")
+        self.assertFalse(rejected_report["checks"]["request_queue_rejections_zero"])
 
     def test_resource_csv_summary(self):
         with tempfile.TemporaryDirectory() as temp:
