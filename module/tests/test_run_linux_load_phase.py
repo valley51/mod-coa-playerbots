@@ -51,7 +51,7 @@ class LinuxLoadPhaseRunnerTests(unittest.TestCase):
                 result = fake_capture(pid, duration, interval, resource_path)
                 model_line = (
                     "[INFO] HumanLike model metrics: workers=4/4 active=0, queue_depth=0, "
-                    "failures=0, handler_exceptions=0, provider_exceptions=0, "
+                    "failures=0, handler_exceptions=0, provider_exceptions=0, rejected_full=0, expired=0, queue_max_depth=5, queue_capacity=1024, "
                     "result_mailbox_dropped=0, advisory_depth=0, advisory_dropped_full=0, "
                     "advisory_expired=0, advisory_rejected=0, queue_wait_samples=5, "
                     "queue_wait_p50_us=100, queue_wait_p95_us=200, queue_wait_p99_us=300, "
@@ -108,7 +108,7 @@ class LinuxLoadPhaseRunnerTests(unittest.TestCase):
                 result = fake_capture(pid, duration, interval, resource_path)
                 model_line = (
                     "[INFO] HumanLike model metrics: workers=2/2 active=0, queue_depth=0, "
-                    "failures=0, handler_exceptions=0, provider_exceptions=0, "
+                    "failures=0, handler_exceptions=0, provider_exceptions=0, rejected_full=0, expired=0, queue_max_depth=5, queue_capacity=1024, "
                     "result_mailbox_dropped=0, advisory_depth=0, advisory_dropped_full=0, "
                     "advisory_expired=0, advisory_rejected=0, queue_wait_samples=5, "
                     "queue_wait_p50_us=100, queue_wait_p95_us=200, queue_wait_p99_us=300, "
