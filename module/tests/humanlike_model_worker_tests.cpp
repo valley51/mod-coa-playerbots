@@ -203,6 +203,11 @@ int main()
     assert(beforeStop.providerSuccess == BOT_COUNT);
     assert(beforeStop.completed == BOT_COUNT);
     assert(beforeStop.activeWorkers == 0);
+    assert(beforeStop.queueWaitLatency.samples == BOT_COUNT);
+    assert(beforeStop.providerLatency.samples == BOT_COUNT);
+    assert(beforeStop.endToEndLatency.samples == BOT_COUNT);
+    assert(beforeStop.providerLatency.maxUs > 0);
+    assert(beforeStop.endToEndLatency.maxUs > 0);
 
     pool.Stop();
     assert(!pool.IsRunning());

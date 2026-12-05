@@ -426,6 +426,8 @@ public:
     // specific guid -- e.g. BotBattlegroundFill.cpp finding an idle bot of a given faction to
     // queue, without needing BotMgr to track a separate faction-indexed roster of its own.
     std::vector<Player*> GetOnlineBots() const;
+    // Counts online bot sessions with a live Player without allocating a temporary vector.
+    uint32 GetOnlineBotCount() const;
 
     // Finds an existing offline bot character created under CoaBots.RandomSpawn.AccountPrefix,
     // matching team and level constraints. Returns 0 if none found.

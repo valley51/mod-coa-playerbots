@@ -365,10 +365,12 @@ private:
             return;
         _modelDiagnosticsElapsedMs = 0;
 
+        uint32 const onlineBotCount = sBotMgr ? sBotMgr->GetOnlineBotCount() : 0;
         HumanLike::TickLatencySnapshot const tick = _worldTickLatency.Snapshot();
         LOG_INFO("module.coa-playerbots",
-            "Bot WorldScript update latency (last {} samples, overwritten={}): min={}us p50={}us p95={}us p99={}us max={}us",
-            tick.samples, tick.overwritten, tick.minUs, tick.p50Us, tick.p95Us, tick.p99Us, tick.maxUs);
+            "Bot WorldScript update latency (last {} samples, overwritten={}): min={}us p50={}us p95={}us p99={}us max={}us online_bots={}",
+            tick.samples, tick.overwritten, tick.minUs, tick.p50Us, tick.p95Us, tick.p99Us, tick.maxUs,
+            onlineBotCount);
         _worldTickLatency.Clear();
 
         if (!HumanLike::GlobalModelRuntime().IsEnabled())
@@ -380,22 +382,44 @@ private:
             HumanLike::GlobalModelAdvisoryInbox().Metrics();
         LOG_INFO("module.coa-playerbots",
             "HumanLike model metrics: workers={}/{} active={}, queue_depth={}, "
-            "queued={}, coalesced={}, cache_hits={}, completed={}, success={}, "
-            "failures={}, invalid={}, cancelled={}, result_mailbox_depth={}, "
+            "queued={}, coalesced={}, rejected_full={}, expired={}, queue_max_depth={}, queue_capacity={}, "
+            "cache_hits={}, completed={}, success={}, "
+            "failures={}, invalid={}, provider_exceptions={}, cancelled={}, result_mailbox_depth={}, "
             "result_mailbox_dropped={}, delivered={}, invalidated={}, handler_exceptions={}, "
             "advisory_depth={}, advisory_stored={}, advisory_consumed={}, "
-            "advisory_replaced={}, advisory_dropped_full={}, advisory_expired={}, advisory_rejected={}",
+            "advisory_replaced={}, advisory_dropped_full={}, advisory_expired={}, advisory_rejected={}, "
+            "mailbox_capacity={}, "
+            "queue_wait_samples={}, queue_wait_overwritten={}, queue_wait_p50_us={}, queue_wait_p95_us={}, queue_wait_p99_us={}, "
+            "provider_latency_samples={}, provider_latency_overwritten={}, provider_latency_p50_us={}, provider_latency_p95_us={}, provider_latency_p99_us={}, "
+            "end_to_end_samples={}, end_to_end_overwritten={}, end_to_end_p50_us={}, end_to_end_p95_us={}, end_to_end_p99_us={}",
             metrics.workers.activeWorkers, metrics.workers.workerCount,
             metrics.workers.running, metrics.queue.depth, metrics.queue.queued,
-            metrics.queue.coalesced, metrics.queue.cacheHits,
+            metrics.queue.coalesced, metrics.queue.rejectedFull, metrics.queue.expired,
+            metrics.queue.maxDepth, metrics.queueCapacity, metrics.queue.cacheHits,
             metrics.workers.completed, metrics.workers.providerSuccess,
             metrics.workers.providerFailures, metrics.workers.invalidResults,
-            metrics.workers.cancelled, metrics.mailbox.depth,
+            metrics.workers.providerExceptions, metrics.workers.cancelled, metrics.mailbox.depth,
             metrics.workers.mailboxDrops, metrics.delivered,
             metrics.invalidated, metrics.handlerExceptions,
             inboxMetrics.depth, inboxMetrics.stored, inboxMetrics.consumed,
             inboxMetrics.replaced, inboxMetrics.droppedFull,
-            inboxMetrics.droppedExpired, inboxMetrics.rejected);
+            inboxMetrics.droppedExpired, inboxMetrics.rejected,
+            metrics.mailboxCapacity,
+            metrics.workers.queueWaitLatency.samples,
+            metrics.workers.queueWaitLatency.overwritten,
+            metrics.workers.queueWaitLatency.p50Us,
+            metrics.workers.queueWaitLatency.p95Us,
+            metrics.workers.queueWaitLatency.p99Us,
+            metrics.workers.providerLatency.samples,
+            metrics.workers.providerLatency.overwritten,
+            metrics.workers.providerLatency.p50Us,
+            metrics.workers.providerLatency.p95Us,
+            metrics.workers.providerLatency.p99Us,
+            metrics.workers.endToEndLatency.samples,
+            metrics.workers.endToEndLatency.overwritten,
+            metrics.workers.endToEndLatency.p50Us,
+            metrics.workers.endToEndLatency.p95Us,
+            metrics.workers.endToEndLatency.p99Us);
     }
 
     uint32 _modelDiagnosticsElapsedMs = 0;

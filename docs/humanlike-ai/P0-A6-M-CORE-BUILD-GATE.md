@@ -179,6 +179,27 @@ separate acceptance gates.
 
 - The Python smoke-test utility also installs an explicit no-redirect handler; proxy discovery and HTTP redirects are both disabled so a local endpoint cannot redirect the diagnostic request to a remote host.
 
+## P0-A6-M6 — telemetry and online Bot count compile gate
+
+The Linux acceptance branch adds core-module C++ changes that must be compiled against the exact target CoA checkout before any Linux L0 deployment preflight:
+
+- `module/src/BotMgr.h`: declares allocation-free `GetOnlineBotCount()`.
+- `module/src/BotMgr.cpp`: counts tracked bot sessions with a live Player.
+- `module/src/BotWorldScript.cpp`: adds `online_bots` to the 60-second tick diagnostic and emits model queue/provider/end-to-end latency percentiles.
+- `module/src/humanlike/ModelWorkerPool.h`: maintains bounded latency windows for queue wait, provider execution and end-to-end completion.
+
+The standalone GitHub Actions suite compiles the model worker header/tests, but does **not** compile the full `BotMgr.cpp` or `BotWorldScript.cpp` against the target CoA headers. Do not treat that CI as a full module build.
+
+After PR #3 and the stacked Linux changes have been incorporated into the intended local development checkout, on the Mac development host:
+
+1. Record the exact CoA core and module HEADs and `git status --short`.
+2. Run the recursive module mirror and `check_coa_core_prereqs.py`.
+3. Re-run CMake configure if module source/header files or CMake inputs changed.
+4. Build `worldserver` with the Apple Clang/Ninja command above.
+5. Confirm the resulting `build/bin/worldserver` contains the new `online_bots` and model latency diagnostics, and record the compiler output and binary SHA-256.
+
+This is a compile/function validation step, not a pressure test. Do not run Bot load tests on the Mac. Only after this full build is clean should the same source/core SHAs be built or deployed to the designated Linux test server for L0.
+
 ## P0-A6-M4 — runtime health observability
 
 - `WorldScript::OnUpdate` now emits one HumanLike model health summary every 60 seconds while the local runtime is enabled.
