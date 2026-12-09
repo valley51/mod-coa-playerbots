@@ -38,6 +38,77 @@ def fake_capture(pid, duration, interval, output):
 
 
 class LinuxLoadPhaseRunnerTests(unittest.TestCase):
+    def test_l4_1000_direct_capacity_run_requires_30_minutes_and_20_windows(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = root / "worldserver.log"
+            config = root / "worldserver.conf"
+            output = root / "l4-1000"
+            log.write_text("", encoding="utf-8")
+            config.write_text("config", encoding="utf-8")
+
+            def capture_and_append(pid, duration, interval, resource_path):
+                result = fake_capture(pid, duration, interval, resource_path)
+                model_line = (
+                    "[INFO] HumanLike model metrics: workers=2/2 active=0, queue_depth=0, "
+                    "rejected_full=0, expired=0, queue_max_depth=10, queue_capacity=1024, "
+                    "queued=10, coalesced=0, cache_hits=0, completed=10, success=10, "
+                    "failures=0, invalid=0, provider_exceptions=0, cancelled=0, "
+                    "result_mailbox_depth=0, result_mailbox_dropped=0, delivered=10, "
+                    "invalidated=0, handler_exceptions=0, advisory_depth=0, "
+                    "advisory_stored=10, advisory_consumed=10, advisory_replaced=0, "
+                    "advisory_dropped_full=0, advisory_expired=0, advisory_rejected=0, "
+                    "queue_wait_samples=10, queue_wait_overwritten=0, queue_wait_p50_us=100, "
+                    "queue_wait_p95_us=200, queue_wait_p99_us=300, provider_latency_samples=10, "
+                    "provider_latency_overwritten=0, provider_latency_p50_us=500, "
+                    "provider_latency_p95_us=1000, provider_latency_p99_us=1500, "
+                    "end_to_end_samples=10, end_to_end_overwritten=0, end_to_end_p50_us=600, "
+                    "end_to_end_p95_us=1200, end_to_end_p99_us=1800\\n"
+                )
+                with log.open("a", encoding="utf-8") as stream:
+                    stream.write(tick_line(bots=1000) * 20)
+                    stream.write(model_line * 20)
+                return result
+
+            with patch.object(runner.sys, "platform", "linux"):
+                with patch.object(runner, "run_preflight", return_value={
+                    "host": HOST, "platform": "Linux-test",
+                    "phase_config": {
+                        "workers": 2, "model_enabled": True, "social_enabled": True,
+                        "model_name": "llama3.2:3b",
+                        "endpoint": "http://127.0.0.1:11434/api/generate",
+                    },
+                    "ollama": {"installed": True},
+                }):
+                    with patch.object(runner, "capture", side_effect=capture_and_append):
+                        report = runner.run_phase(
+                            pid=123, log_path=log, config_path=config, phase="L4-1000",
+                            bots=1000, duration=1800, interval=1, output_dir=output,
+                            ollama_url=None, baseline_report=None,
+                            commit_sha="module-sha", core_sha="core-sha",
+                        )
+            self.assertTrue(report["acceptance_pass"], report["checks"])
+            self.assertEqual(report["online_bots_observed"], [1000] * 20)
+            self.assertEqual(report["tick_summary"]["windows"], 20)
+            self.assertEqual(report["model_summary"]["windows"], 20)
+            self.assertEqual(report["capture"]["duration_requested_s"], 1800)
+
+    def test_l4_1000_rejects_short_capture(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = root / "worldserver.log"
+            config = root / "worldserver.conf"
+            log.write_text("", encoding="utf-8")
+            config.write_text("config", encoding="utf-8")
+            with patch.object(runner.sys, "platform", "linux"):
+                with self.assertRaisesRegex(ValueError, "at least 1800 seconds"):
+                    runner.run_phase(
+                        pid=123, log_path=log, config_path=config, phase="L4-1000",
+                        bots=1000, duration=900, interval=1, output_dir=root / "out",
+                        ollama_url=None, baseline_report=None,
+                        commit_sha="module-sha", core_sha="core-sha",
+                    )
+
     def test_l3_250_runs_without_10_bot_baseline_and_requires_five_windows(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
