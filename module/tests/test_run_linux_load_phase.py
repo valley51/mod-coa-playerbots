@@ -63,7 +63,7 @@ class LinuxLoadPhaseRunnerTests(unittest.TestCase):
                     "provider_latency_overwritten=0, provider_latency_p50_us=500, "
                     "provider_latency_p95_us=1000, provider_latency_p99_us=1500, "
                     "end_to_end_samples=10, end_to_end_overwritten=0, end_to_end_p50_us=600, "
-                    "end_to_end_p95_us=1200, end_to_end_p99_us=1800\\n"
+                    "end_to_end_p95_us=1200, end_to_end_p99_us=1800\n"
                 )
                 with log.open("a", encoding="utf-8") as stream:
                     stream.write(tick_line(bots=1000) * 20)
