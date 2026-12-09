@@ -3,10 +3,13 @@ name: HumanLike AI regression tests
 on:
   push:
     branches:
+      - master
+      - integration/humanlike-ai-master
       - feature/humanlike-ai-p0-a
       - feature/humanlike-ai-p0-a6-linux
   pull_request:
     branches:
+      - master
       - feature/humanlike-ai-p0-a
       - feature/humanlike-ai-p0-a6-d-local-provider
 
