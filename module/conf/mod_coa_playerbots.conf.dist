@@ -75,6 +75,28 @@ CoaBots.AutoLogin.BatchIntervalMs = 500
 CoaBots.Profile.IntentMinMs = 900000
 CoaBots.Profile.IntentMaxMs = 2100000
 
+# HumanLike local model advisory runtime. Disabled by default. When enabled,
+# Ollama must be listening on 127.0.0.1:11434 and the configured model must exist.
+# Model output is stored as short-lived text advice only; it never executes combat,
+# movement, target, loot, spell or economy actions.
+CoaBots.HumanLike.Model.Enable = 0
+
+# Ollama-compatible local endpoint and model tag. The provider rejects non-loopback
+# endpoints (127.0.0.1 / localhost); no cloud egress is allowed by this adapter.
+CoaBots.HumanLike.Model.Endpoint = "http://127.0.0.1:11434/api/generate"
+CoaBots.HumanLike.Model.Name = "llama3.2:3b"
+
+# Fixed worker count (clamped to 1..4), request timeout and payload bounds.
+CoaBots.HumanLike.Model.Workers = 1
+CoaBots.HumanLike.Model.TimeoutMs = 10000
+CoaBots.HumanLike.Model.MaxRequestBytes = 8192
+CoaBots.HumanLike.Model.MaxResponseBytes = 4096
+
+# Human-player group chat replies are a separate opt-in from local model runtime.
+# Only simple locally classified intents are sent as numeric context; raw chat is never
+# included in prompts. Replies are limited to one eligible bot per message and cooldowns.
+CoaBots.HumanLike.SocialChat.Enable = 0
+
 # When enabled, the moment anyone (real player or bot) joins a normal (non-arena, non-rated)
 # Battleground queue, both factions' queues for that bracket are automatically topped off with
 # bots so the match is always full and pops immediately.
@@ -575,3 +597,61 @@ BotAI.DynamicEncounters.Mystery.MorphDisplayId = 0
 BotAI.DynamicEncounters.Mystery.RuneGameObjectEntry = 0
 BotAI.DynamicEncounters.Mystery.SpellVisualId = 0
 
+
+
+###################################################################################################
+# HUMANLIKE AI SCHEDULER
+#
+# CoaBots.HumanLike.AmbientIntervalMs
+#     Description: Minimum interval between new low-priority ambient-life decisions per bot.
+#                  Existing active ambient errands continue to progress on the normal BotAI cadence.
+#     Default:     3000
+#
+
+# CoaBots.HumanLike.AmbientMinBudgetPerTick
+#     Description: Minimum ambient jobs promoted per world tick under sustained overload.
+#     Default:     8
+#
+# CoaBots.HumanLike.AmbientTargetWorkUs
+#     Description: Target total BotAI-loop processing time (microseconds) used to adapt the
+#                  optional ambient scheduler budget. This measures the whole bot loop, not
+#                  isolated ambient code; combat cadence is never changed.
+#     Default:     1500
+#
+# CoaBots.HumanLike.MetricsLogEnable / MetricsLogIntervalMs
+#     Description: Periodic scheduler/adaptive-budget diagnostic log.
+#     Default:     0 / 60000
+
+# CoaBots.HumanLike.AmbientBudgetPerTick
+#     Description: Maximum due ambient-life decisions promoted to ready state per world tick.
+#                  This does not throttle combat, emergency healing, movement safety, or active tasks.
+#     Default:     64
+#
+###################################################################################################
+
+CoaBots.HumanLike.AmbientIntervalMs = 3000
+CoaBots.HumanLike.AmbientBudgetPerTick = 64
+CoaBots.HumanLike.AmbientMinBudgetPerTick = 8
+CoaBots.HumanLike.AmbientTargetWorkUs = 1500
+CoaBots.HumanLike.MetricsLogEnable = 0
+CoaBots.HumanLike.MetricsLogIntervalMs = 60000
+
+# HUMANLIKE MEMORY LEDGER
+#
+# Apply dist/sql/2026_12_02_01_humanlike_memory_ledger.sql and then
+# dist/sql/2026_12_02_02_humanlike_relationship_store.sql before enabling.
+# CoaBots.HumanLike.Memory.Enable
+#     Description: Enable event capture, short-term memory cache and asynchronous persistence.
+#     Default:     0 (enable only after applying both SQL migrations)
+#
+# CoaBots.HumanLike.Memory.EventRetentionDays
+#     Description: Retention window for detailed episodic events.
+#     Default:     30
+#
+# CoaBots.HumanLike.Memory.SummaryRetentionDays
+#     Description: Retention window for compact long-term event aggregates.
+#     Default:     365
+#
+CoaBots.HumanLike.Memory.Enable = 0
+CoaBots.HumanLike.Memory.EventRetentionDays = 30
+CoaBots.HumanLike.Memory.SummaryRetentionDays = 365

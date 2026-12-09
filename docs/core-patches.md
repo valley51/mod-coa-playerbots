@@ -189,6 +189,28 @@ Both `SwitchSpecialization` and `SetTalentRank` are `public` members of
 no visibility change inside that class is needed at all — this patch only
 adds two new file-scope functions with external linkage next to it.
 
+**Applying the bridge safely:** this repository now includes an idempotent,
+opt-in patch helper. From the parent directory containing both repositories,
+run a dry-run first, inspect the target checkout, then apply explicitly:
+
+```bash
+python mod-coa-playerbots/tools/apply_coa_core_bridge.py --core-root azerothcore-wotlk-coa
+python mod-coa-playerbots/tools/apply_coa_core_bridge.py --core-root azerothcore-wotlk-coa --apply
+```
+
+The helper verifies the expected `AscensionClassService`, `SetTalentRank`
+and `SwitchSpecialization` signatures before editing. It creates the bridge
+header, adds the include, and inserts two forwarding functions immediately
+before `AddAscensionCompatScripts()`. It refuses unknown/partial source
+layouts and is idempotent; it does not commit or push changes to the core repo.
+Always inspect `git diff` in the core checkout after applying it.
+
+The public CoA core `main` snapshot checked for P0-A6-M
+(`538faa963fa7cc1b1bfd468cbf15bcbd191e77a4`) already contains the bot
+login/query-holder and `Group::GetRolls()` APIs, but did not contain this
+bridge header/forwarders. A local core checkout may differ; the helper checks
+the actual files rather than assuming a particular branch state.
+
 **Module-side changes this enables** (already committed in this repo):
 `BotMgr::LearnSpecialization` now calls `AscensionClassServiceBridge::
 SwitchSpecialization()` once per spec change and `AscensionClassServiceBridge::
@@ -222,6 +244,30 @@ changes intact. If a real conflict ever does land on one of these five
 files, re-diff against the table above to re-apply just this module's half
 by hand rather than guessing.
 
+## 1.5 Current build preflight (P0-A6-M)
+
+Before attempting a full module build, run the repository's compatibility
+audit against the exact core checkout you intend to build:
+
+```bash
+python tools/check_coa_core_prereqs.py --core-root <path-to-azerothcore-wotlk-coa>
+```
+
+This checks the core APIs used by the module (bot login/query-holder,
+group/loot, chat hooks, guild/LFG access, petition hook, Ascension bridge)
+and verifies that every nested module `.h/.cpp` file has been mirrored.
+The current public CoA `main` snapshot was inspected at
+`538faa963fa7cc1b1bfd468cbf15bcbd191e77a4`: it contains the login/query
+and group-roll patches, but it does not contain all module-specific working
+tree changes listed in the historical section below. The audit intentionally
+fails rather than pretending that a standalone C++ test suite is a full
+worldserver build.
+
+The old section 3.5 below is a **2026-09-17 historical working-tree snapshot**,
+not a claim that those exact ten changes are still missing or still needed
+on every current core branch. Do not replay that table blindly. Run the
+preflight against the real checkout and inspect its current diff/status first.
+
 ## 2. Repository layout — what lives where
 
 This repo (`mod-coa-playerbots`) is the **source of truth**. None of it is
@@ -237,11 +283,19 @@ has no whitelist entry in `azerothcore-wotlk-coa/.gitignore`, unlike
 | `tools/ra_client.py` | Wherever you run it from — talks to the running server over the network (RA console, port 3443 by default) | Dev/debug helper, not deployed anywhere; no core or client-side placement needed. |
 | `docs/`, `AGENTS.md`, `README.md` | Nowhere — reference only | Not deployed; these are for people (or Claude/Gemini) working on the module itself. |
 
-**There is no symlink between this repo and the build tree, intentionally**
-— every edit to a file in `module/src/` must be manually re-copied to
-`azerothcore-wotlk-coa/modules/mod-coa-playerbots/src/` before rebuilding.
-Forgetting this step is the single most common way to "fix a bug" that then
-doesn't show up live — always mirror before `ninja worldserver`.
+**There is no symlink between this repo and the build tree, intentionally.**
+After every module source edit, use the recursive mirror helper rather than
+copying only root-level files:
+
+```bash
+python tools/mirror_coa_module.py --core-root <core-checkout>
+python tools/mirror_coa_module.py --core-root <core-checkout> --check
+```
+
+It preserves nested directories, copies source/header files only, and never
+deletes destination files. The check mode also reports stale destination
+sources for manual review. Forgetting to mirror before rebuilding is a common
+way for a source fix not to appear in the live binary.
 
 ## 3. Building after a change
 

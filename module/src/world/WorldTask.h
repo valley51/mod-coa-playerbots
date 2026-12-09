@@ -297,6 +297,20 @@ struct WorldPersona
     uint8 sociability = 50;
     // Current half-hour lean from BotAI's SoloIntent (None, Quest, Gather, Fish, Grind, Explore).
     uint8 lean = 0;
+    // Expanded HumanLike traits adapted from coa.bot_profile. Defaults are neutral for
+    // old profiles and when the HumanLike layer is disabled.
+    uint8 combatProficiency = 50;
+    uint8 riskTolerance = 50;
+    uint8 socialInitiative = 50;
+    uint8 economyPreference = 50;
+    uint8 exploration = 50;
+    uint8 crafting = 50;
+    uint8 groupPreference = 50;
+    uint8 restPreference = 50;
+    uint8 aggression = 50;
+    uint8 resourceConservation = 50;
+    uint8 formationDiscipline = 50;
+    uint8 interruptDiscipline = 50;
 };
 
 // What the brain wants BotAI to do with this tick, for the activities that still live in BotAI.cpp

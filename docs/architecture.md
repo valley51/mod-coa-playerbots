@@ -1,11 +1,25 @@
-# Architecture: why a patch is needed, and how small we can make it
+# Architecture: full AI player ecosystem for CoA
 
-## The goal
+## Current project goal — supersedes the original September 2026 scope
 
-Bot companions that can play any of CoA's ~21 custom Ascension classes
-(`mod-ascension-compat`, IDs 12-32), packaged so that upgrading the CoA core
-doesn't mean re-deriving a huge merge every time. Solo-play focus, not a
-production multi-thousand-bot realm.
+As of 2026-12-02, the approved target is a complete HumanLike AI player
+ecosystem for CoA's ~21 custom Ascension classes (`mod-ascension-compat`,
+IDs 12-32), designed for 1,000+ simultaneously online bots. The architecture
+combines deterministic C++ real-time decisions, a local model for bounded
+cognitive assistance, and optional GPT/Claude assistance for non-real-time
+language and analysis tasks.
+
+The original September 2026 "handful of controllable companions" scope below
+is historical and no longer the capacity target. It remains useful context
+for the original bot chassis, but it must not be used to claim or limit the
+new production target. 1,000+ is the design requirement, not a verified
+capacity claim: actual capacity requires full CoA builds and staged live
+load tests (100/300/500/1,000/1,500 bots) with world tick, map update,
+database, memory and model queue metrics.
+
+The core safety rule remains: C++ owns combat, movement, spell, loot, group,
+trade and all game-state mutations. Models may only return bounded, validated
+advisory text/summaries; model failure must never stop the game loop.
 
 ## Why a pure module (zero core changes) can't reach full player parity
 

@@ -882,7 +882,7 @@ namespace BotWorldBehavior
         _config.areaRadius = sConfigMgr->GetOption<float>("CoaBots.World.AreaRadius", 350.0f);
     }
 
-    AmbientTick UpdateBeforeSolo(Player* bot, AmbientProfile const& profile)
+    AmbientTick UpdateBeforeSolo(Player* bot, AmbientProfile const& profile, bool allowNewAmbientWork)
     {
         if (!_config.enabled)
             return AmbientTick::Idle;
@@ -896,7 +896,7 @@ namespace BotWorldBehavior
         bool resumed = state.lastSeenMs && now - state.lastSeenMs > 3000;
         state.lastSeenMs = now;
 
-        if (now >= state.nextThinkMs)
+        if (allowNewAmbientWork && now >= state.nextThinkMs)
             BotTaxi::DiscoverNearbyNode(bot);
 
         if (state.intent == WorldIntent::None)
@@ -905,7 +905,7 @@ namespace BotWorldBehavior
                 return AmbientTick::Busy;
             state.travelRequested = false;
 
-            if (now >= state.nextThinkMs && TryStartNeed(bot, state, now))
+            if (allowNewAmbientWork && now >= state.nextThinkMs && TryStartNeed(bot, state, now))
                 return AmbientTick::Busy;
             return AmbientTick::Idle;
         }
@@ -1035,7 +1035,7 @@ namespace BotWorldBehavior
         return AmbientTick::Busy;
     }
 
-    void UpdateAfterSolo(Player* bot, AmbientProfile const& profile, bool soloStartedSomething)
+    void UpdateAfterSolo(Player* bot, AmbientProfile const& profile, bool soloStartedSomething, bool allowNewAmbientWork)
     {
         if (!_config.enabled)
             return;
@@ -1054,7 +1054,7 @@ namespace BotWorldBehavior
         if (!state.idleSinceMs)
             state.idleSinceMs = now;
 
-        if (now < state.nextThinkMs)
+        if (now < state.nextThinkMs || !allowNewAmbientWork)
             return;
         state.nextThinkMs = now + _config.thinkIntervalMs;
 

@@ -28,6 +28,8 @@
  */
 
 #include "BotAI.h"
+#include "humanlike/PersonaProfile.h"
+#include "humanlike/DecisionScheduler.h"
 #include "BotSpecStats.h"
 #include "AscensionCollectibleSpellData.h"
 #include "BotClassRotations.h"
@@ -3827,6 +3829,23 @@ WorldPersona MakeWorldPersona(Player* bot, BotAIState& state)
     persona.patience = p.patience;
     persona.sociability = p.sociability;
     persona.lean = uint8(state.soloIntent);
+
+    HumanLike::PersonaProfile expanded;
+    if (GetHumanLikePersona(bot, expanded))
+    {
+        persona.combatProficiency = expanded.combatProficiency;
+        persona.riskTolerance = expanded.riskTolerance;
+        persona.socialInitiative = expanded.socialInitiative;
+        persona.economyPreference = expanded.economyPreference;
+        persona.exploration = expanded.exploration;
+        persona.crafting = expanded.crafting;
+        persona.groupPreference = expanded.groupPreference;
+        persona.restPreference = expanded.restPreference;
+        persona.aggression = expanded.aggression;
+        persona.resourceConservation = expanded.resourceConservation;
+        persona.formationDiscipline = expanded.formationDiscipline;
+        persona.interruptDiscipline = expanded.interruptDiscipline;
+    }
     return persona;
 }
 
@@ -3839,7 +3858,7 @@ WorldPersona MakeWorldPersona(Player* bot, BotAIState& state)
 // Before the brain existed, SoloIntent's scan order, the quest scans, the long-distance quest walk,
 // the grind anchor and the ambient errands each decided on their own to move the bot; now exactly
 // one of them runs per tick, the one the brain chose.
-void UpdateSoloWorld(Player* bot, uint32 diff, BotAIState& state)
+void UpdateSoloWorld(Player* bot, uint32 diff, BotAIState& state, bool allowNewAmbientWork)
 {
     // Active guild gather order: travel to target area and gather the requested resource
     BotMgr::GuildGatherOrder const* gatherOrder = sBotMgr->GetGuildGatherOrder(bot->GetGUID());
@@ -3979,7 +3998,7 @@ void UpdateSoloWorld(Player* bot, uint32 diff, BotAIState& state)
             return;
         }
 
-        AmbientTick ambient = BotWorldBehavior::UpdateBeforeSolo(bot, ambientProfile);
+        AmbientTick ambient = BotWorldBehavior::UpdateBeforeSolo(bot, ambientProfile, allowNewAmbientWork);
         if (ambient == AmbientTick::Busy)
         {
             WorldBrain::NotifyAmbientBusy(bot);
@@ -4020,7 +4039,7 @@ void UpdateSoloWorld(Player* bot, uint32 diff, BotAIState& state)
 
     // Cosmetic errands (town services, wandering, a trip to a gathering or grinding area) only
     // start when the chosen activity found nothing to do.
-    BotWorldBehavior::UpdateAfterSolo(bot, ambientProfile, started);
+    BotWorldBehavior::UpdateAfterSolo(bot, ambientProfile, started, allowNewAmbientWork);
 }
 
 // combatRole drives movement/positioning/taunt-eligibility behavior; profileRole is what's
@@ -4228,7 +4247,7 @@ void UpdateOffensive(Player* bot, uint32 diff, BotRole combatRole, BotRole profi
                     state.gatherWalkTargetGuid = ObjectGuid::Empty;
                     state.fishingBobberGuid = ObjectGuid::Empty;
                     state.fishingCastInProgress = false;
-                    UpdateSoloWorld(bot, diff, state);
+                    UpdateSoloWorld(bot, diff, state, allowNewAmbientWork);
                 }
                 // An in-flight gathering or fishing action finishes before anything else is
                 // decided; everything else goes through the open-world layer (UpdateSoloWorld).
@@ -4241,7 +4260,7 @@ void UpdateOffensive(Player* bot, uint32 diff, BotRole combatRole, BotRole profi
                 else if (state.fishingCastInProgress)
                     TryWaitForFishingCast(bot, diff, state);
                 else
-                    UpdateSoloWorld(bot, diff, state);
+                    UpdateSoloWorld(bot, diff, state, allowNewAmbientWork);
             }
             else
             {
@@ -5395,7 +5414,7 @@ std::string DebugState(Player* bot)
     return out;
 }
 
-void Update(Player* bot, uint32 diff)
+void Update(Player* bot, uint32 diff, bool allowNewAmbientWork)
 {
     if (!bot || !bot->IsInWorld())
         return;
@@ -5559,6 +5578,7 @@ void LoadGatherLootData()
 void Forget(ObjectGuid botGuid)
 {
     states.erase(botGuid);
+    HumanLike::GlobalDecisionScheduler().CancelBot(botGuid.GetCounter());
     BotAI::ForgetRotationState(botGuid);
     SpellResolver::Invalidate(botGuid);
     ActionEvaluator::ClearThrottles(botGuid);
@@ -5685,6 +5705,29 @@ void GetProfessionLeans(Player* bot, uint8& gathering, uint8& fishing)
     EnsurePersonality(bot, state);
     gathering = state.personality.gathering;
     fishing = state.personality.fishing;
+}
+
+bool GetHumanLikePersona(Player* bot, HumanLike::PersonaProfile& out)
+{
+    if (!bot)
+        return false;
+
+    BotAIState& state = states[bot->GetGUID()];
+    EnsurePersonality(bot, state);
+
+    BotPersonality const& p = state.personality;
+    HumanLike::LegacyProfileSlots legacy;
+    legacy.version = HumanLike::LEGACY_PROFILE_VERSION;
+    legacy.archetype = static_cast<uint32>(p.archetype);
+    legacy.questing = p.questing;
+    legacy.gathering = p.gathering;
+    legacy.fishing = p.fishing;
+    legacy.grinding = p.grinding;
+    legacy.patience = p.patience;
+    legacy.sociability = p.sociability;
+    legacy.seed = p.seed;
+
+    return HumanLike::FromLegacy(legacy, out);
 }
 
 void ReportProfile(Player* bot, ChatHandler* handler)

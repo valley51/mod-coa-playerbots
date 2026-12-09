@@ -275,6 +275,14 @@ static void TestUtility()
     crowded.crowd = 10;
     CHECK(WorldUtility::ScoreObjective(crowded, w) < baseline);
 
+    ObjectiveUtilityInput dangerous = base;
+    dangerous.dangerous = true;
+    dangerous.riskTolerance = 5.0f;
+    float cautiousDanger = WorldUtility::ScoreObjective(dangerous, w);
+    dangerous.riskTolerance = 95.0f;
+    float boldDanger = WorldUtility::ScoreObjective(dangerous, w);
+    CHECK(cautiousDanger < boldDanger);
+
     ObjectiveUtilityInput synergy = base;
     synergy.overlapCount = 2;
     CHECK(WorldUtility::ScoreObjective(synergy, w) > baseline);
