@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - feature/humanlike-ai-p0-a
+      - feature/humanlike-ai-p0-a6-linux
   pull_request:
     branches:
       - feature/humanlike-ai-p0-a
+      - feature/humanlike-ai-p0-a6-d-local-provider
 
 permissions:
   contents: read
@@ -67,6 +69,70 @@ jobs:
             -o "$BUILD_DIR/humanlike_model_runtime_tests"
           "$BUILD_DIR/humanlike_model_runtime_tests"
 
+          echo "== humanlike_model_advisory_inbox_tests =="
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
+            -I module/src \
+            module/tests/humanlike_model_advisory_inbox_tests.cpp \
+            -o "$BUILD_DIR/humanlike_model_advisory_inbox_tests"
+          "$BUILD_DIR/humanlike_model_advisory_inbox_tests"
+
+          echo "== humanlike_social_dialogue_request_tests =="
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
+            -I module/src \
+            module/tests/humanlike_social_dialogue_request_tests.cpp \
+            -o "$BUILD_DIR/humanlike_social_dialogue_request_tests"
+          "$BUILD_DIR/humanlike_social_dialogue_request_tests"
+
+          echo "== humanlike_social_dialogue_consumer_tests =="
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
+            -I module/src \
+            module/tests/humanlike_social_dialogue_consumer_tests.cpp \
+            -o "$BUILD_DIR/humanlike_social_dialogue_consumer_tests"
+          "$BUILD_DIR/humanlike_social_dialogue_consumer_tests"
+
+          echo "== humanlike_social_chat_policy_tests =="
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
+            -I module/src \
+            module/tests/humanlike_social_chat_policy_tests.cpp \
+            -o "$BUILD_DIR/humanlike_social_chat_policy_tests"
+          "$BUILD_DIR/humanlike_social_chat_policy_tests"
+
+          echo "== humanlike_social_chat_pending_queue_tests =="
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
+            -I module/src \
+            module/tests/humanlike_social_chat_pending_queue_tests.cpp \
+            -o "$BUILD_DIR/humanlike_social_chat_pending_queue_tests"
+          "$BUILD_DIR/humanlike_social_chat_pending_queue_tests"
+
+          echo "== humanlike_tick_latency_window_tests =="
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror \
+            -I module/src \
+            module/tests/humanlike_tick_latency_window_tests.cpp \
+            -o "$BUILD_DIR/humanlike_tick_latency_window_tests"
+          "$BUILD_DIR/humanlike_tick_latency_window_tests"
+
+          echo "== humanlike_local_model_provider_tests =="
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
+            -I module/src \
+            module/tests/humanlike_local_model_provider_tests.cpp \
+            -o "$BUILD_DIR/humanlike_local_model_provider_tests"
+          "$BUILD_DIR/humanlike_local_model_provider_tests"
+
+          echo "== humanlike_local_model_http_transport_tests =="
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
+            -I module/src \
+            module/tests/humanlike_local_model_http_transport_tests.cpp \
+            -o "$BUILD_DIR/humanlike_local_model_http_transport_tests"
+          "$BUILD_DIR/humanlike_local_model_http_transport_tests"
+
+          echo "== humanlike_local_model_http_integration_tests =="
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
+            -I module/src \
+            module/tests/humanlike_local_model_http_integration_tests.cpp \
+            -o "$BUILD_DIR/humanlike_local_model_http_integration_tests"
+          python3 -B module/tests/test_local_model_http_integration.py \
+            --exe "$BUILD_DIR/humanlike_local_model_http_integration_tests"
+
       - name: Run open-world pure logic regression tests
         run: |
           g++ -std=c++20 -O1 -Wall -Wextra \
@@ -79,3 +145,115 @@ jobs:
         run: |
           python3 -B module/tests/test_training_reports.py
           python3 -B module/tests/test_ci_compare.py
+          python3 -B module/tests/test_coa_build_tools.py
+          python3 -B module/tests/test_ollama_smoke.py
+          python3 -B module/tests/test_bot_world_social_chat_integration.py
+          python3 -B module/tests/test_worldserver_resource_capture.py
+          python3 -B module/tests/test_worldserver_resource_capture_linux.py
+          python3 -B module/tests/test_linux_load_preflight.py
+          python3 -B module/tests/test_linux_deployment_preflight.py
+          python3 -B module/tests/test_run_linux_load_phase.py
+          python3 -B module/tests/test_analyze_worldserver_load.py
+
+  windows-msvc-tests:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Configure Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run complete MSVC regression suite
+        shell: pwsh
+        run: |
+          cl
+          python tools/run_training_tests.py
+
+  macos-clang-tests:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure Apple Clang and Python
+        run: |
+          clang++ --version
+          cmake --version
+          ninja --version
+          python3 --version
+
+      - name: Run HumanLike and transport regression suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_DIR="$(mktemp -d)"
+          trap 'rm -rf "$BUILD_DIR"' EXIT
+          for test in \
+            humanlike_persona_tests \
+            humanlike_behavior_policy_tests \
+            humanlike_scheduler_tests \
+            humanlike_adaptive_budget_tests \
+            humanlike_memory_queue_tests \
+            humanlike_relationship_tests \
+            humanlike_model_contract_tests \
+            humanlike_model_worker_tests \
+            humanlike_model_runtime_tests \
+            humanlike_model_advisory_inbox_tests \
+            humanlike_social_dialogue_request_tests \
+            humanlike_social_dialogue_consumer_tests \
+            humanlike_social_chat_policy_tests \
+            humanlike_social_chat_pending_queue_tests \
+            humanlike_tick_latency_window_tests \
+            humanlike_local_model_provider_tests \
+            humanlike_local_model_http_transport_tests
+          do
+            echo "== $test =="
+            clang++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
+              -I module/src "module/tests/$test.cpp" \
+              -o "$BUILD_DIR/$test"
+            "$BUILD_DIR/$test"
+          done
+
+          echo "== humanlike_memory_ledger_stub_tests =="
+          clang++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
+            -I module/tests/memory_ledger_stub -I module/src \
+            module/tests/humanlike_memory_ledger_stub_tests.cpp \
+            -o "$BUILD_DIR/humanlike_memory_ledger_stub_tests"
+          "$BUILD_DIR/humanlike_memory_ledger_stub_tests"
+
+          echo "== humanlike_local_model_http_integration_tests =="
+          clang++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
+            -I module/src module/tests/humanlike_local_model_http_integration_tests.cpp \
+            -o "$BUILD_DIR/humanlike_local_model_http_integration_tests"
+          python3 -B module/tests/test_local_model_http_integration.py \
+            --exe "$BUILD_DIR/humanlike_local_model_http_integration_tests"
+
+      - name: Compile live Ollama C++ runtime smoke executable (no live service required)
+        shell: bash
+        run: |
+          set -euo pipefail
+          clang++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread \
+            -I module/src \
+            module/tests/humanlike_local_model_runtime_live_smoke.cpp \
+            -o /tmp/humanlike_local_model_runtime_live_smoke
+      - name: Run world logic and Python regression suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          clang++ -std=c++20 -O1 -Wall -Wextra \
+            -I module/tests/stub -I module/src/world -I module/src \
+            module/tests/world_logic_tests.cpp -o /tmp/world_logic_tests
+          /tmp/world_logic_tests
+          python3 -B module/tests/test_training_reports.py
+          python3 -B module/tests/test_ci_compare.py
+          python3 -B module/tests/test_coa_build_tools.py
+          python3 -B module/tests/test_ollama_smoke.py
+          python3 -B module/tests/test_bot_world_social_chat_integration.py
+          python3 -B module/tests/test_worldserver_resource_capture.py
+          python3 -B module/tests/test_analyze_worldserver_load.py

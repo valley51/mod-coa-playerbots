@@ -92,6 +92,71 @@ def main():
                        cwd=directory, check=True)
         subprocess.run([str(model_runtime)], check=True)
 
+        advisory_inbox = Path(directory) / "humanlike_model_advisory_inbox_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_model_advisory_inbox_tests.cpp"),
+                        "/Fe:" + str(advisory_inbox)], cwd=directory, check=True)
+        subprocess.run([str(advisory_inbox)], check=True)
+
+        social_request = Path(directory) / "humanlike_social_dialogue_request_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_social_dialogue_request_tests.cpp"),
+                        "/Fe:" + str(social_request)], cwd=directory, check=True)
+        subprocess.run([str(social_request)], check=True)
+
+        social_consumer = Path(directory) / "humanlike_social_dialogue_consumer_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_social_dialogue_consumer_tests.cpp"),
+                        "/Fe:" + str(social_consumer)], cwd=directory, check=True)
+        subprocess.run([str(social_consumer)], check=True)
+
+        social_chat_policy = Path(directory) / "humanlike_social_chat_policy_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_social_chat_policy_tests.cpp"),
+                        "/Fe:" + str(social_chat_policy)], cwd=directory, check=True)
+        subprocess.run([str(social_chat_policy)], check=True)
+
+        social_chat_queue = Path(directory) / "humanlike_social_chat_pending_queue_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_social_chat_pending_queue_tests.cpp"),
+                        "/Fe:" + str(social_chat_queue)], cwd=directory, check=True)
+        subprocess.run([str(social_chat_queue)], check=True)
+
+        tick_latency = Path(directory) / "humanlike_tick_latency_window_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_tick_latency_window_tests.cpp"),
+                        "/Fe:" + str(tick_latency)], cwd=directory, check=True)
+        subprocess.run([str(tick_latency)], check=True)
+
+        local_model = Path(directory) / "humanlike_local_model_provider_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_local_model_provider_tests.cpp"),
+                        "/Fe:" + str(local_model)], cwd=directory, check=True)
+        subprocess.run([str(local_model)], check=True)
+
+        local_transport = Path(directory) / "humanlike_local_model_http_transport_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_local_model_http_transport_tests.cpp"),
+                        "/Fe:" + str(local_transport)], cwd=directory, check=True)
+        subprocess.run([str(local_transport)], check=True)
+
+        local_http_integration = Path(directory) / "humanlike_local_model_http_integration_tests.exe"
+        subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
+                        "/I" + str(module / "src"),
+                        str(module / "tests/humanlike_local_model_http_integration_tests.cpp"),
+                        "/Fe:" + str(local_http_integration)], cwd=directory, check=True)
+        subprocess.run([sys.executable, "-B",
+                        str(module / "tests/test_local_model_http_integration.py"),
+                        "--exe", str(local_http_integration)], check=True)
+
         resolver = Path(directory) / "spell_resolver_tests.exe"
         subprocess.run([compiler, "/nologo", "/std:c++20", "/EHsc", "/utf-8", "/O2",
                         "/I" + str(module / "tests/resolver_stub"),
@@ -108,6 +173,11 @@ def main():
         subprocess.run([str(decisions)], check=True)
     subprocess.run([sys.executable, "-B", str(module / "tests/test_training_reports.py")], check=True)
     subprocess.run([sys.executable, "-B", str(module / "tests/test_ci_compare.py")], check=True)
+    subprocess.run([sys.executable, "-B", str(module / "tests/test_coa_build_tools.py")], check=True)
+    subprocess.run([sys.executable, "-B", str(module / "tests/test_ollama_smoke.py")], check=True)
+    subprocess.run([sys.executable, "-B", str(module / "tests/test_bot_world_social_chat_integration.py")], check=True)
+    subprocess.run([sys.executable, "-B", str(module / "tests/test_worldserver_resource_capture.py")], check=True)
+    subprocess.run([sys.executable, "-B", str(module / "tests/test_analyze_worldserver_load.py")], check=True)
 
 
 if __name__ == "__main__":

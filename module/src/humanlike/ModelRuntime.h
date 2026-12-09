@@ -20,6 +20,8 @@ namespace HumanLike
         ModelQueueMetrics queue;
         ModelMailboxMetrics mailbox;
         ModelWorkerPoolMetrics workers;
+        std::size_t queueCapacity = 0;
+        std::size_t mailboxCapacity = 0;
         std::uint64_t delivered = 0;
         std::uint64_t invalidated = 0;
         std::uint64_t handlerExceptions = 0;
@@ -193,6 +195,8 @@ namespace HumanLike
             }
             result.queue = _requests.Metrics();
             result.mailbox = _results.Metrics();
+            result.queueCapacity = _requests.Capacity();
+            result.mailboxCapacity = _results.Capacity();
             result.delivered = _delivered.load(std::memory_order_relaxed);
             result.invalidated = _invalidated.load(std::memory_order_relaxed);
             result.handlerExceptions = _handlerExceptions.load(std::memory_order_relaxed);

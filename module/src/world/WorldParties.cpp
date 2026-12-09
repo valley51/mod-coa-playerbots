@@ -1,8 +1,13 @@
 #include "engine/BotDebugLog.h"
 #include "WorldParties.h"
+#include "WorldPacket.h"
 #include "humanlike/MemoryLedger.h"
+#include "humanlike/ModelRuntime.h"
+#include "humanlike/SocialDialogueRequest.h"
+#include "humanlike/SocialDialogueConsumer.h"
 #include "BotAI.h"
 #include "CellImpl.h"
+#include "Chat.h"
 #include "DatabaseEnv.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
@@ -17,7 +22,9 @@
 #include "SocialRules.h"
 #include "TC9Sidecar.h"
 #include <algorithm>
+#include <cstdint>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 using namespace WorldBrainInternal;
@@ -241,6 +248,113 @@ namespace
         *out = &def;
         return true;
     }
+
+    bool BuildPartyDialogueContext(
+        Player* bot, BrainState const& brain, Player* other,
+        HumanLike::SocialDialogueContext& context)
+    {
+        if (!bot || !other || !bot->IsInWorld() || !other->IsInWorld() ||
+            !bot->GetMap() || bot->GetMap() != other->GetMap() ||
+            bot->IsInCombat() || other->IsInCombat())
+            return false;
+
+        context.botGuid = bot->GetGUID().GetCounter();
+        context.counterpartyGuid = other->GetGUID().GetCounter();
+        context.nowMs = HumanLike::ModelWorkerPool::NowMs();
+        context.mapId = bot->GetMapId();
+        context.zoneId = bot->GetZoneId();
+        context.botLevel = bot->GetLevel();
+        context.sociability = static_cast<std::uint8_t>(
+            std::min<unsigned>(100, brain.persona.sociability));
+        context.interaction = HumanLike::SocialInteractionKind::PartyFormed;
+        context.counterparty = HumanLike::SocialCounterpartyKind::CompanionBot;
+
+        HumanLike::RelationshipRecord relationship;
+        if (HumanLike::GlobalMemoryLedger().Relationship(
+            context.botGuid, context.counterpartyGuid, relationship))
+        {
+            context.relationshipAffinity = static_cast<std::uint16_t>(
+                std::clamp(relationship.scores.affinity, 0, 100));
+            context.relationshipTrust = static_cast<std::uint16_t>(
+                std::clamp(relationship.scores.trust, 0, 100));
+            context.relationshipConflict = static_cast<std::uint16_t>(
+                std::clamp(relationship.scores.conflict, 0, 100));
+            context.relationshipTier = HumanLike::Classify(relationship.scores);
+        }
+        std::uint64_t const historyCount =
+                    HumanLike::GlobalMemoryLedger().ConversationCount(
+                        context.botGuid, context.counterpartyGuid);
+                context.conversationCount = static_cast<std::uint16_t>(
+                    std::min<std::uint64_t>(1000, historyCount));
+        return true;
+    }
+
+    void QueuePartyDialogue(Player* bot, BrainState const& brain, Player* other)
+    {
+        HumanLike::SocialDialogueContext context;
+        if (!BuildPartyDialogueContext(bot, brain, other, context))
+            return;
+
+        HumanLike::ModelRequest request;
+        if (HumanLike::BuildSocialDialogueRequest(context, request))
+            HumanLike::GlobalModelRuntime().Submit(
+                std::move(request), context.nowMs);
+    }
+
+    void ConsumePartyDialogue(Player* bot, Player* other)
+    {
+        if (!bot || !other || !bot->IsInWorld() || !other->IsInWorld())
+            return;
+        Group* group = bot->GetGroup();
+        if (!group || other->GetGroup() != group ||
+            !group->IsMember(bot->GetGUID()) || !group->IsMember(other->GetGUID()))
+            return;
+
+        BrainState* brain = FindState(bot->GetGUID());
+        if (!brain)
+            return;
+
+        HumanLike::SocialDialogueContext context;
+        if (!BuildPartyDialogueContext(bot, *brain, other, context))
+            return;
+
+        HumanLike::ModelResult result;
+        if (!HumanLike::GlobalSocialDialogueConsumer().TryConsume(
+            HumanLike::GlobalModelAdvisoryInbox(), context, result))
+            return;
+
+        // Only one companion may speak in a group turn window, even when both
+        // directional model candidates complete during the same World update.
+        if (!HumanLike::GlobalSocialChatRequestGate().TryAcquireGroupEvent(
+            group->GetGUID().GetCounter(), context.nowMs))
+            return;
+
+        // ModelResultValidator has already rejected control characters and markup.
+        // Run the normal group-chat script gate before constructing a PARTY packet.
+        std::string message = result.text;
+        if (!sScriptMgr->OnPlayerCanUseChat(bot, CHAT_MSG_PARTY, LANG_UNIVERSAL, message, group))
+            return;
+        if (message.empty() || message.size() > 240)
+            return;
+
+        WorldPacket packet;
+        ChatHandler::BuildChatPacket(
+            packet, CHAT_MSG_PARTY, LANG_UNIVERSAL, bot, nullptr, message);
+        group->BroadcastPacket(
+            &packet, false, group->GetMemberGroup(bot->GetGUID()));
+
+        sScriptMgr->OnPlayerAfterChat(
+            bot, CHAT_MSG_PARTY, LANG_UNIVERSAL, message, group);
+
+        NoteEvent(*brain, Acore::StringFormat("chatted with {}", other->GetName()));
+        LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()),
+            "Bot '{}' sent a PARTY dialogue line to its group ({} bytes).",
+            bot->GetName(), message.size());
+        HumanLike::GlobalMemoryLedger().Record(
+            context.botGuid, HumanLike::MemoryEventType::DialogueInteraction,
+            static_cast<std::uint32_t>(context.interaction), context.counterpartyGuid, 1,
+            HumanLike::MemoryImportance::Normal);
+    }
 }
 
 namespace WorldParties
@@ -405,6 +519,16 @@ namespace WorldParties
             HumanLike::GlobalMemoryLedger().Record(member.GetCounter(),
                 HumanLike::MemoryEventType::PartyFormed, party.questId, party.leader.GetCounter(), 1,
                 HumanLike::MemoryImportance::High);
+
+            // Queue short-lived text advice only after the real party has formed.
+            // Submit() is bounded and thread-safe; no model I/O runs on this world thread.
+            Player* memberPlayer = ObjectAccessor::FindPlayer(member);
+            BrainState* memberBrain = FindState(member);
+            if (memberPlayer && memberBrain)
+            {
+                QueuePartyDialogue(leader, state, memberPlayer);
+                QueuePartyDialogue(memberPlayer, *memberBrain, leader);
+            }
         }
         _parties.emplace(id, std::move(party));
 
@@ -450,10 +574,38 @@ namespace WorldParties
         uint32 now = NowMs();
         std::vector<uint32> ids;
         ids.reserve(_parties.size());
-        for (auto const& [id, party] : _parties)
-            ids.push_back(id);
+        for (auto const& entry : _parties)
+            ids.push_back(entry.first);
         for (uint32 id : ids)
             CheckParty(id, now);
+
+        if (!HumanLike::GlobalModelRuntime().IsEnabled())
+            return;
+
+        // Resolve current Player/Group objects afresh on the world thread. A stale
+        // result is never consumed after logout, map transfer, combat entry or party end.
+        for (auto const& entry : _parties)
+        {
+            WorldParty const& party = entry.second;
+            Group* group = GroupOf(party);
+            Player* leader = ObjectAccessor::FindPlayer(party.leader);
+            if (!group || !leader || !leader->IsInWorld() ||
+                leader->GetGroup() != group || !leader->IsAlive() ||
+                leader->IsInCombat())
+                continue;
+
+            for (ObjectGuid const& memberGuid : party.members)
+            {
+                Player* member = ObjectAccessor::FindPlayer(memberGuid);
+                if (!member || !member->IsInWorld() || !member->IsAlive() ||
+                    member->GetGroup() != group || member->GetMap() != leader->GetMap() ||
+                    member->IsInCombat())
+                    continue;
+
+                ConsumePartyDialogue(leader, member);
+                ConsumePartyDialogue(member, leader);
+            }
+        }
     }
 
     void Forget(ObjectGuid bot)
