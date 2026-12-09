@@ -41,6 +41,8 @@ PHASE_EXPECTATIONS = {
                "workers_min": 1, "workers_max": 4},
     "L3-500": {"model_enabled": True, "social_enabled": True,
                "workers_min": 1, "workers_max": 4},
+    "L4-1000": {"model_enabled": True, "social_enabled": True,
+                "workers_min": 1, "workers_max": 4},
 }
 
 
@@ -95,14 +97,14 @@ def validate_phase_config(values: dict[str, str], phase: str) -> dict[str, objec
         actual["endpoint"] = values.get(
             CONFIG_KEYS["endpoint"], "http://127.0.0.1:11434/api/generate"
         ).strip()
-    if phase.startswith("L3-"):
+    if phase.startswith(("L3-", "L4-")):
         for field in ("bots_enabled", "spawn_auto_login"):
             key = CONFIG_KEYS[field]
             if key not in values or not as_bool(values[key], key):
                 raise ValueError(f"{key} must be enabled for {phase}")
             actual[field] = True
         numeric_limits = {
-            "spawn_max_count": (500, 1000),
+            "spawn_max_count": ((1000, 2000) if phase.startswith("L4-") else (500, 1000)),
             "spawn_batch_size": (1, 5),
             "spawn_batch_interval_ms": (500, 60000),
         }
