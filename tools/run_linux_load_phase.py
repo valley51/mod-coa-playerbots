@@ -133,11 +133,13 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
         raise RuntimeError("live load phases are Linux-only; no Mac/Windows sampling is permitted")
     if bots < 1:
         raise ValueError("Bot count must be at least 1")
-    expected_bots = {"L3-250": 250, "L3-500": 500}.get(phase)
+    expected_bots = {"L3-250": 250, "L3-500": 500, "L4-1000": 1000}.get(phase)
     if expected_bots is not None and bots != expected_bots:
         raise ValueError(f"{phase} requires exactly {expected_bots} online Bots; got {bots}")
-    if phase.startswith("L3-") and (not commit_sha or not core_sha):
-        raise ValueError("L3 phases require explicit module --commit-sha and CoA --core-sha")
+    if phase.startswith(("L3-", "L4-")) and (not commit_sha or not core_sha):
+        raise ValueError("capacity phases require explicit module --commit-sha and CoA --core-sha")
+    if phase == "L4-1000" and duration < 1800:
+        raise ValueError("L4-1000 requires at least 1800 seconds of steady-state capture")
     if phase == "A1-no-model" and baseline_report is not None:
         raise ValueError("A1 must not use a baseline report")
     if phase in {"A2-model", "A3-social"} and baseline_report is None:
@@ -146,6 +148,8 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
         raise ValueError("L3-250 is the first capacity stage and must not use a baseline report")
     if phase == "L3-500" and baseline_report is None:
         raise ValueError("L3-500 requires a L3-250 baseline report")
+    if phase == "L4-1000" and baseline_report is not None:
+        raise ValueError("L4-1000 is the direct 1,000-Bot capacity test and does not use L3 baselines")
 
     output_dir.mkdir(parents=True, exist_ok=True)
     preflight_path = output_dir / f"{phase}-preflight.json"
@@ -191,7 +195,7 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
         "preflight": str(preflight_path),
     }
 
-    minimum_windows = 5 if phase.startswith("L3-") else 3
+    minimum_windows = 20 if phase == "L4-1000" else (5 if phase.startswith("L3-") else 3)
     report["checks"]["minimum_tick_windows_present"] = len(report["tick_windows"]) >= minimum_windows
     report["checks"]["minimum_model_windows_present"] = (
         phase == "A1-no-model" or len(report["model_windows"]) >= minimum_windows
@@ -199,7 +203,7 @@ def run_phase(*, pid: int, log_path: Path, config_path: Path, phase: str,
     report["checks"]["minimum_model_latency_samples"] = (
         phase == "A1-no-model" or report["model_summary"]["provider_latency_samples"] >= 1
     )
-    if phase in {"A1-no-model", "L3-250"}:
+    if phase in {"A1-no-model", "L3-250", "L4-1000"}:
         report["checks"]["baseline_comparison_valid"] = True
     else:
         baseline = json.loads(baseline_report.read_text(encoding="utf-8"))
@@ -293,9 +297,9 @@ def main() -> int:
     parser.add_argument("--pid", type=int, required=True)
     parser.add_argument("--log", type=Path, required=True)
     parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--phase", choices=("A1-no-model", "A2-model", "A3-social", "L3-250", "L3-500"), required=True)
+    parser.add_argument("--phase", choices=("A1-no-model", "A2-model", "A3-social", "L3-250", "L3-500", "L4-1000"), required=True)
     parser.add_argument("--bots", type=int, required=True, help="actual online Bot count; never inferred")
-    parser.add_argument("--duration", type=int, default=900)
+    parser.add_argument("--duration", type=int, default=1800)
     parser.add_argument("--interval", type=float, default=1.0)
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts/linux-m6"))
     parser.add_argument("--ollama-url", help="optional loopback Ollama base URL override; defaults to configured Model.Endpoint")
