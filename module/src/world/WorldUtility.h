@@ -78,6 +78,7 @@ struct ObjectiveUtilityInput
     bool dangerous = false;
     float questingTrait = 50.0f;      // personality, 0-100
     float jitter = 0.0f;              // 0-1
+    float riskTolerance = 50.0f;      // personality, 0-100; appended to preserve aggregate initializers
 };
 
 struct ClusterScoreInput
@@ -132,7 +133,10 @@ namespace WorldUtility
         score -= w.crowdPerBot * float(std::min<uint32>(in.crowd, 20));
         score -= w.failureCost * float(std::min<uint32>(in.failureStrikes, 4));
         if (in.dangerous)
-            score -= w.dangerCost;
+        {
+            float riskPenalty = 1.0f + (50.0f - std::clamp(in.riskTolerance, 0.0f, 100.0f)) / 100.0f;
+            score -= w.dangerCost * std::clamp(riskPenalty, 0.5f, 1.5f);
+        }
         score += in.jitter * 8.0f;
         return score;
     }

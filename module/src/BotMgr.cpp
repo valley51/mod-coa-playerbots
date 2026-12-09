@@ -5,10 +5,13 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include "AccountMgr.h"
 #include "AscensionClassServiceBridge.h"
 #include "AscensionCoATalentData.h"
 #include "BotAI.h"
+#include "humanlike/DecisionScheduler.h"
+#include "humanlike/AdaptiveBudget.h"
 #include "BotMovement.h"
 #include "BotEconomy.h"
 #include "engine/SpecStrategyRegistry.h"
@@ -32,6 +35,7 @@
 #include "Guild.h"
 #include "GuildMgr.h"
 #include "GuildPackets.h"
+#include "GameTime.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "Log.h"
@@ -827,6 +831,15 @@ std::vector<Player*> BotMgr::GetOnlineBots() const
         if (Player* bot = session->GetPlayer())
             bots.push_back(bot);
     return bots;
+}
+
+uint32 BotMgr::GetOnlineBotCount() const
+{
+    uint32 count = 0;
+    for (WorldSession* session : _botSessions)
+        if (session && session->GetPlayer())
+            ++count;
+    return count;
 }
 
 void BotMgr::TryFollowLeaderAcrossMaps(WorldSession* session)
@@ -3518,13 +3531,60 @@ void BotMgr::Update(uint32 diff)
     }
     UpdateTrades(diff);
     BotEconomy::Update(diff, _botSessions);
+    // HumanLike low-priority ambient work is scheduled separately from combat cadence.
+    // Existing BotAI combat/group/BG updates remain on their original 100ms path; this
+    // scheduler only gates the creation/discovery of new ambient errands and life activities.
+    static uint32 humanLikeConfigAgeMs = 10000;
+    static uint32 humanLikeAmbientIntervalMs = 3000;
+    static uint32 humanLikeAmbientBudgetPerTick = 64;
+    static uint32 humanLikeAmbientMinBudgetPerTick = 8;
+    static uint32 humanLikeAmbientTargetWorkUs = 1500;
+    static uint32 humanLikeMetricsLogIntervalMs = 60000;
+    static uint32 humanLikeMetricsLogAgeMs = 0;
+    static bool humanLikeMetricsLogEnabled = false;
+    static HumanLike::AdaptiveBudgetController humanLikeAdaptiveBudget(8, 64, 1500);
+    humanLikeConfigAgeMs += diff;
+    if (humanLikeConfigAgeMs >= 10000)
+    {
+        humanLikeConfigAgeMs = 0;
+        humanLikeAmbientIntervalMs = std::clamp<uint32>(
+            sConfigMgr->GetOption<uint32>("CoaBots.HumanLike.AmbientIntervalMs", 3000), 1000, 30000);
+        humanLikeAmbientBudgetPerTick = std::clamp<uint32>(
+            sConfigMgr->GetOption<uint32>("CoaBots.HumanLike.AmbientBudgetPerTick", 64), 1, 512);
+        humanLikeAmbientMinBudgetPerTick = std::clamp<uint32>(
+            sConfigMgr->GetOption<uint32>("CoaBots.HumanLike.AmbientMinBudgetPerTick", 8), 1, humanLikeAmbientBudgetPerTick);
+        humanLikeAmbientTargetWorkUs = std::clamp<uint32>(
+            sConfigMgr->GetOption<uint32>("CoaBots.HumanLike.AmbientTargetWorkUs", 1500), 100, 10000);
+        humanLikeMetricsLogIntervalMs = std::clamp<uint32>(
+            sConfigMgr->GetOption<uint32>("CoaBots.HumanLike.MetricsLogIntervalMs", 60000), 10000, 600000);
+        humanLikeMetricsLogEnabled = sConfigMgr->GetOption<bool>("CoaBots.HumanLike.MetricsLogEnable", false);
+        humanLikeAdaptiveBudget.Configure(
+            humanLikeAmbientMinBudgetPerTick, humanLikeAmbientBudgetPerTick, humanLikeAmbientTargetWorkUs);
+    }
+
+    uint64 const humanLikeNowMs = static_cast<uint64>(GameTime::GetGameTimeMS().count());
+    HumanLike::DecisionScheduler& humanLikeScheduler = HumanLike::GlobalDecisionScheduler();
+
     uint32 const combatIntervalMs = _aiCombatIntervalMs;
     uint32 const idleIntervalMs = _aiIdleIntervalMs;
+    auto const humanLikeLoopStart = std::chrono::steady_clock::now();
     for (WorldSession* session : _botSessions)
     {
         Player* bot = session->GetPlayer();
         if (!bot)
             continue;
+
+        uint64 const botGuid = bot->GetGUID().GetCounter();
+        if (!humanLikeScheduler.HasPending(botGuid, HumanLike::WorkKind::AmbientActivity) &&
+            !humanLikeScheduler.IsReady(botGuid, HumanLike::WorkKind::AmbientActivity))
+        {
+            uint64 const jitter = botGuid % std::max<uint32>(1, humanLikeAmbientIntervalMs / 5);
+            humanLikeScheduler.Schedule(
+                botGuid,
+                HumanLike::WorkKind::AmbientActivity,
+                HumanLike::WorkPriority::AmbientLife,
+                humanLikeNowMs + humanLikeAmbientIntervalMs + jitter);
+        }
 
         uint32 const interval = (bot->IsInCombat() || bot->GetGroup() || bot->InBattleground()) ? combatIntervalMs : idleIntervalMs;
         auto [waiting, isNew] = _aiWaitMs.try_emplace(bot->GetGUID(), 0u);
@@ -3536,7 +3596,40 @@ void BotMgr::Update(uint32 diff)
 
         uint32 const elapsed = waiting->second;
         waiting->second = 0;
-        BotAI::Update(bot, elapsed);
+        bool const allowNewAmbientWork =
+            humanLikeScheduler.ConsumeReady(botGuid, HumanLike::WorkKind::AmbientActivity);
+        BotAI::Update(bot, elapsed, allowNewAmbientWork);
+    }
+
+    // Adapt only the optional ambient-life budget using the measured existing bot-loop cost.
+    // This is intentionally conservative: the sample includes the normal BotAI loop, so heavy
+    // combat load also reduces optional work. Combat cadence and execution are never throttled.
+    auto const humanLikeLoopEnd = std::chrono::steady_clock::now();
+    uint64 const humanLikeLoopWorkUs = static_cast<uint64>(
+        std::chrono::duration_cast<std::chrono::microseconds>(humanLikeLoopEnd - humanLikeLoopStart).count());
+    std::size_t const humanLikeDueDepth = humanLikeScheduler.DueCount(humanLikeNowMs);
+    humanLikeAdaptiveBudget.Observe(humanLikeLoopWorkUs, humanLikeDueDepth);
+
+    // Drain a bounded number of due ambient jobs once per world tick. Jobs become ready
+    // for the next eligible BotAI update; the scheduler never executes core actions itself.
+    HumanLike::SchedulerBudget humanLikeBudget;
+    humanLikeBudget.total = humanLikeAdaptiveBudget.CurrentBudget(humanLikeAmbientBudgetPerTick);
+    humanLikeBudget.perPriority = { 0, 0, humanLikeBudget.total, 0, 0 };
+    for (HumanLike::ScheduledWork const& job : humanLikeScheduler.TakeDue(humanLikeNowMs, humanLikeBudget))
+        humanLikeScheduler.MarkReady(job);
+
+    humanLikeMetricsLogAgeMs += diff;
+    if (humanLikeMetricsLogEnabled && humanLikeMetricsLogAgeMs >= humanLikeMetricsLogIntervalMs)
+    {
+        humanLikeMetricsLogAgeMs = 0;
+        HumanLike::AdaptiveBudgetSnapshot const adaptive = humanLikeAdaptiveBudget.Snapshot();
+        HumanLike::SchedulerMetrics const& metrics = humanLikeScheduler.Metrics();
+        LOG_INFO("module.coa-playerbots",
+            "HumanLike scheduler: bots={}, due={}, budget={}/{}, avgBotLoop={}us target={}us, "
+            "scheduled={}, coalesced={}, dispatched={}, rejectedFull={}, throttled={}, recovered={}.",
+            _botSessions.size(), humanLikeDueDepth, adaptive.currentBudget, adaptive.maxBudget,
+            adaptive.averageWorkTimeUs, adaptive.targetWorkTimeUs, metrics.inserted, metrics.coalesced,
+            metrics.dispatched, metrics.rejectedFull, adaptive.throttledSamples, adaptive.recoveredSamples);
     }
 
     // Active guild gather orders: check if bot collected the requested item, deposit into guild bank

@@ -75,11 +75,11 @@ namespace BotWorldBehavior
     void LoadConfig();
 
     // Consulted first in the idle-solo branch, before any solo activity scan.
-    AmbientTick UpdateBeforeSolo(Player* bot, AmbientProfile const& profile);
+    AmbientTick UpdateBeforeSolo(Player* bot, AmbientProfile const& profile, bool allowNewAmbientWork = true);
 
     // Consulted after the solo activity scans ran without an active errand. soloStartedSomething
     // is whether any of them started work (a walk, a cast, an attack) this tick.
-    void UpdateAfterSolo(Player* bot, AmbientProfile const& profile, bool soloStartedSomething);
+    void UpdateAfterSolo(Player* bot, AmbientProfile const& profile, bool soloStartedSomething, bool allowNewAmbientWork = true);
 
     // Asks the bot to travel to a destination on its current map by flight path: walk to the nearest
     // flight master, fly to the known node nearest the destination, walk the rest. Returns false

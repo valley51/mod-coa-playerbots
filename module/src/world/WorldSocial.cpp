@@ -1,5 +1,7 @@
 #include "engine/BotDebugLog.h"
 #include "WorldSocial.h"
+#include "humanlike/MemoryLedger.h"
+#include "BotMgr.h"
 #include "BotMovement.h"
 #include "CellImpl.h"
 #include "Creature.h"
@@ -132,6 +134,9 @@ namespace
             state.socialActive = true;
             state.socialUntilMs = now + REZ_CAST_MAX_MS;
             Count(state.metrics, &WorldMetrics::resurrections);
+            HumanLike::GlobalMemoryLedger().Record(bot->GetGUID().GetCounter(),
+                HumanLike::MemoryEventType::ResurrectionAttempted, 0, other->GetGUID().GetCounter(), 1,
+                HumanLike::MemoryImportance::High);
             NoteEvent(state, Acore::StringFormat("resurrecting {}", other->GetName()));
             return true;
         }
@@ -174,10 +179,19 @@ namespace
                 if (!SocialRules::ShouldAssist(in, rules))
                     continue;
 
+                // Relationship scores only adjust willingness after every existing safety/loot/faction
+                // gate has passed; they never make an otherwise unsafe assist eligible.
+                int relationshipBonus = 0;
+                HumanLike::RelationshipRecord relationship;
+                if (HumanLike::GlobalMemoryLedger().Relationship(
+                    bot->GetGUID().GetCounter(), other->GetGUID().GetCounter(), relationship))
+                    relationshipBonus = HumanLike::SocialInitiativeModifier(relationship.scores);
+
                 // Decided either way now; sociability says whether this bot is the helping kind
                 // right now. Someone left to it is not reconsidered for a minute.
                 state.failures.Remember(FailKind::Target, key, now, DECIDED_MEMORY_MS, uint8(FailureReason::None));
-                if (WorldBrainInternal::Roll(state, 0x50c3) % 100 >= 30u + uint32(state.persona.sociability) / 2)
+                int const helpChance = std::clamp(30 + int(state.persona.sociability) / 2 + relationshipBonus, 15, 85);
+                if (int(WorldBrainInternal::Roll(state, 0x50c3) % 100) >= helpChance)
                     break;
                 if (!bot->IsWithinLOSInMap(creature))
                     break;
@@ -190,6 +204,13 @@ namespace
                 state.socialActive = true;
                 state.socialUntilMs = now + ASSIST_MAX_MS;
                 Count(state.metrics, &WorldMetrics::assists);
+                HumanLike::GlobalMemoryLedger().Record(bot->GetGUID().GetCounter(),
+                    HumanLike::MemoryEventType::PlayerHelped, creature->GetEntry(), other->GetGUID().GetCounter(), 1,
+                    HumanLike::MemoryImportance::High);
+                if (BotMgr::IsBotAccountId(other->GetSession()->GetAccountId()))
+                    HumanLike::GlobalMemoryLedger().Record(other->GetGUID().GetCounter(),
+                        HumanLike::MemoryEventType::PlayerWasHelped, creature->GetEntry(), bot->GetGUID().GetCounter(), 1,
+                        HumanLike::MemoryImportance::High);
                 NoteEvent(state, Acore::StringFormat("helping {} ({:.0f}% health) against {}", other->GetName(),
                     other->GetHealthPct(), creature->GetName()));
                 LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()), "Bot '{}' helps '{}' ({:.0f}% health) against '{}' (entry {}).",

@@ -32,9 +32,18 @@ Optional: one short paragraph in plain English for the reader (at most 300 chara
 
 ## What this project is
 
-AI companion bots that can play CoA's custom Ascension classes (IDs 12-32,
-`mod-ascension-compat`), for solo play. Not a production multi-thousand-bot
-realm feature — the target is a handful of controllable companions.
+Current approved scope (2026-12-02): a complete HumanLike AI player ecosystem
+for CoA's custom Ascension classes (IDs 12-32, `mod-ascension-compat`),
+designed for 1,000+ simultaneously online bots. This supersedes the original
+September 2026 companion-only/handful-of-bots scope described in older notes.
+The 1,000+ figure is a design target, not a verified capacity claim; full CoA
+builds and staged live load tests are required before production capacity is
+claimed.
+
+Architecture: deterministic C++ owns all real-time combat, movement, spell,
+loot, group, trade and game-state mutations. Local/cloud models are optional
+advisory services for bounded language, summaries and analysis only. No model
+call may block World/Map/BotAI threads, and model failure must not stop gameplay.
 
 Started 2026-09-11 after researching whether this could be a clean
 AzerothCore module (no core patch) at all — it can't, for the reasons in
