@@ -1,26 +1,28 @@
 # P0-A6 Linux performance acceptance environment
 
-## Approved execution route: L3 first
+## Approved execution route: direct L4 1,000-Bot capacity test
 
-The project decision is to skip the 10-Bot A1/A2/A3 phases and the 25–100 Bot L2 phases. The next live capacity test is L3 on the designated Linux test server. The old A1/A2/A3 procedures below remain available as diagnostic tooling reference only; they are not prerequisites for this approved L3-first route.
+The project decision is to skip the 10-Bot A1/A2/A3 phases, the 25–100 Bot L2 phases, and the separate L3-250/L3-500 acceptance runs. The next live capacity test is directly L4 on the designated isolated Linux test server.
 
 Mandatory sequence:
 1. L0: Linux deployment artifact preflight must pass.
-2. L3-250: test exactly 250 online Bots for 15 minutes.
-3. Review the L3-250 report and all hard-stop conditions before increasing population.
-4. L3-500: test exactly 500 online Bots for 15 minutes, using the L3-250 report as the same-host scaling reference.
-5. Only after L3-500 passes, prepare a separate L4 1,000+ capacity plan.
+2. Prepare the L4 test realm with model runtime and SocialChat enabled, and verify host/database/Ollama resource headroom.
+3. Use the existing gradual spawn mechanism to bring the population to exactly 1,000 online Bots; do not force a simultaneous login burst.
+4. Once the authoritative BotMgr count is stable at 1,000, capture at least 30 minutes of steady-state load.
+5. Review CPU, RSS/cgroup memory, WorldScript P95/P99, model provider latency, queue utilization, request expiry/rejection, mailbox drops and exceptions.
+6. If L4-1000 passes, a separate 1,200+ headroom run may be planned; do not infer 1,200+ capacity from a 1,000-Bot result.
+7. After the selected target passes, perform the 24–72 hour L5 soak.
 
-For L3, both the local model runtime and SocialChat must be enabled. Start with a fixed `CoaBots.HumanLike.Model.Workers = 2` (within the implementation's supported 1–4 range) and keep the same model tag, endpoint and worker count for both L3 stages. If the 250-Bot stage shows provider queue growth or excessive latency, do not advance to 500; tune and repeat L3-250 first. Do not change worker count between L3-250 and L3-500 without rerunning L3-250.
+The L4 test uses `CoaBots.HumanLike.Model.Workers = 2` initially. Keep model tag, endpoint, worker count, source SHAs and config unchanged for the entire run. The L4 runner requires at least 20 WorldScript and model diagnostics windows, exact authoritative online Bot count, zero exceptions/rejections/expiries/drops, queue depth within configured capacity and empty queues at the final sample.
 
-L3-250 is not compared against a 10-Bot baseline. L3-500 must reference the passing L3-250 JSON report; the report displays scaling deltas for WorldScript P95, CPU P95, RSS P95 and provider P95 without pretending that different Bot populations are an apples-to-apples latency baseline.
+The gradual spawn command may request 1,000 Bots at once, but the existing server-side batch policy must create/log them gradually. The test runner itself does not spawn Bots. If the server cannot hold 1,000 Bots stable, stop and preserve evidence rather than lowering the acceptance target silently.
 
 
 ## Environment policy
 
 - macOS is the primary development and functional-validation environment.
 - Do not run Bot-count load tests, prolonged resource captures, or capacity tests on the Mac development host.
-- All live load and capacity acceptance (10/25/50/100/250/500/1,000+ Bots and 24–72 hour soak) runs on the designated Linux test server.
+- All live load and capacity acceptance (1,000+ Bots and 24–72 hour soak) runs on the designated Linux test server.
 - CI unit tests are not live load tests and remain enabled on macOS/Linux/Windows runners.
 - Keep the existing PR draft; this work does not authorize production deployment or merging.
 
@@ -48,7 +50,7 @@ The CSV retains the `elapsed_s,cpu_pct,rss_mb` columns required by the existing 
 
 ## L0 deployment artifact preflight
 
-Before any L1 Bot test, run the read-only deployment preflight on the designated Linux test host. It verifies:
+Before any L4 Bot test, run the read-only deployment preflight on the designated Linux test host. It verifies:
 - Linux platform and Python version.
 - The exact CoA core and module Git HEADs supplied by the operator.
 - Required CoA API surface and byte-for-byte module source mirror.
@@ -183,12 +185,11 @@ The sampler prints `LINUX_LOAD_CAPTURE=CREATED`; this means only that a CSV was 
 | Phase | Bot count | Model runtime | Workers | Social chat | Duration |
 |---|---:|---|---:|---|---:|
 | L0 | 0 | Off | 0 | Off | Preflight only |
-| L3-250 | 250 | On | 2 (fixed) | On, controlled human stimulus | 15 min |
-| L3-500 | 500 | On | Same as L3-250 | On, same stimulus rate | 15 min |
-| L4 | 1,000+ | Capacity plan based on L3 evidence | Bounded | Controlled | Separate approval |
+| L4-1000 | 1,000 | On | 2 initially | On, controlled stimulus | 30 min minimum |
+| L4-1200 | 1,200+ | On | Same as L4-1000 unless separately tuned | On, same stimulus rate | Separate headroom run |
 | L5 | Validated target | Production-like | Fixed | Production-like | 24–72 hours |
 
-A1/A2/A3 and L2 are skipped in the approved route. L3-250 runs without a 10-Bot baseline. L3-500 requires the L3-250 JSON report with the same host identity, module SHA, CoA core SHA, worldserver config SHA-256, model tag, endpoint and worker count. Do not infer L4 capacity from L3 results.
+A1/A2/A3, L2 and separate L3-250/L3-500 acceptance runs are skipped. L4-1000 is the first live capacity acceptance. L4-1200 is optional and only starts after L4-1000 passes.
 
 ## Online Bot count evidence
 
@@ -208,42 +209,24 @@ The HumanLike model worker diagnostics now emit bounded-window latency percentil
 
 Each metric family includes sample count and P50/P95/P99. The windows are fixed-memory and are summarized only during the diagnostics interval. They contain aggregate timings only: prompts, generated text, request context and Bot GUIDs are not written to these diagnostics.
 
-For A2/A3, a passing phase requires at least one measured provider-latency sample and at least three model diagnostics windows. The report records percentiles but does not impose an arbitrary absolute inference-latency ceiling; establish a suitable target from the selected Linux hardware/model and observed service quality before capacity claims.
+For model-enabled capacity phases, a passing phase requires measured provider-latency samples and the phase-specific minimum model diagnostics windows. The report records percentiles but does not impose an arbitrary absolute inference-latency ceiling; establish a suitable target from the selected Linux hardware/model and observed service quality before capacity claims.
 
-## L3 operator procedure
+## L4 operator procedure
 
-Run these commands only on the isolated Linux test realm after L0 passes. Keep unrelated players, scheduled jobs and external load generators out of the test environment unless they are part of the explicitly recorded workload.
+Run only on the isolated Linux test realm after L0 passes. Before starting, confirm that the host, database, network and Ollama service have adequate reserved capacity. Keep unrelated players, scheduled jobs and external load generators out of the test environment unless explicitly included in the workload record.
 
-Before the 250-Bot phase:
+Before spawning:
 - Confirm `CoaBots.Enable = 1`.
 - Set `CoaBots.HumanLike.Model.Enable = 1`.
 - Set `CoaBots.HumanLike.SocialChat.Enable = 1`.
 - Set `CoaBots.HumanLike.Model.Workers = 2`.
-- Confirm the Ollama model is installed and reachable on the configured loopback endpoint.
-- Keep the existing gradual spawn safety settings: `CoaBots.RandomSpawn.MaxCount = 1000`, `CoaBots.RandomSpawn.AutoLogin = 1`, `CoaBots.RandomSpawn.BatchSize = 5`, `CoaBots.RandomSpawn.BatchIntervalMs = 500`; L3 preflight rejects a batch size above 5 or interval below 500 ms. Do not accelerate batches to force the population online.
+- Confirm the configured Ollama model is installed and reachable on the loopback endpoint.
+- Set `CoaBots.RandomSpawn.MaxCount = 1000` (or higher only for a separately approved 1,200+ run).
+- Keep `CoaBots.RandomSpawn.AutoLogin = 1`, `CoaBots.RandomSpawn.BatchSize = 5`, and `CoaBots.RandomSpawn.BatchIntervalMs = 500`. L4 preflight rejects batch sizes above 5 or intervals below 500 ms.
 
-Use the existing admin command `.botcmd spawnrandom 250` on the test realm, then wait until the authoritative WorldScript diagnostics report exactly 250 online Bots. The phase runner does not create Bots. Keep the population stable throughout the capture.
+On the isolated test realm, issue `.botcmd spawnrandom 1000`. The existing server-side batch scheduler should create the population gradually. Do not change the batch settings to accelerate the process. Wait until the authoritative WorldScript diagnostics report exactly 1,000 online Bots and confirm the count is stable before beginning the steady-state capture.
 
-L3-250:
-
-```bash
-PID="$(pgrep -n -x worldserver)"
-python3 tools/run_linux_load_phase.py \
-  --pid "$PID" \
-  --log /absolute/path/to/worldserver.log \
-  --config /absolute/path/to/worldserver.conf \
-  --phase L3-250 \
-  --bots 250 \
-  --duration 900 \
-  --interval 1 \
-  --output-dir artifacts/linux-m6/l3-250 \
-  --commit-sha "$(git -C /srv/coa/mod-coa-playerbots rev-parse HEAD)" \
-  --core-sha "$(git -C /srv/coa/azerothcore-wotlk-coa rev-parse HEAD)"
-```
-
-Only if L3-250 passes and the operator reviews its CPU, RSS, WorldScript, provider latency, queue and exception metrics, add another 250 Bots using the same gradual spawn policy. Wait for exactly 500 online Bots and repeat the same controlled workload and config.
-
-L3-500:
+L4-1000:
 
 ```bash
 PID="$(pgrep -n -x worldserver)"
@@ -251,21 +234,22 @@ python3 tools/run_linux_load_phase.py \
   --pid "$PID" \
   --log /absolute/path/to/worldserver.log \
   --config /absolute/path/to/worldserver.conf \
-  --phase L3-500 \
-  --bots 500 \
-  --duration 900 \
+  --phase L4-1000 \
+  --bots 1000 \
+  --duration 1800 \
   --interval 1 \
-  --baseline-report artifacts/linux-m6/l3-250/L3-250-report.json \
-  --output-dir artifacts/linux-m6/l3-500 \
+  --output-dir artifacts/linux-m6/l4-1000 \
   --commit-sha "$(git -C /srv/coa/mod-coa-playerbots rev-parse HEAD)" \
   --core-sha "$(git -C /srv/coa/azerothcore-wotlk-coa rev-parse HEAD)"
 ```
 
-The runner verifies the authoritative Bot count in every diagnostics window. For L3 it requires at least five WorldScript windows, five model windows, at least one provider latency sample, zero handler/provider exceptions, queue-full rejections, expired requests and mailbox/advisory drops, no sample overwrites, peak request queue depth within its configured capacity, the existing tick P95/P99 ceilings, and an empty model request queue/advisory inbox at the last sample. L3-500 also requires the passing L3-250 report and unchanged host/model/worker settings.
+The runner does not spawn Bots. It verifies that every WorldScript diagnostics window reports exactly 1,000 online Bots, captures process CPU/RSS/cgroup memory, and produces JSON + Markdown reports. L4-1000 requires at least 20 WorldScript windows and 20 model windows over a minimum 30-minute steady-state capture.
 
-Stop the test and do not advance if worldserver crashes/restarts, the Bot count becomes unstable, memory approaches the cgroup/host limit, the model queue keeps growing, provider failures/exceptions occur, mailbox/advisory drops appear, or the WorldScript P95/P99 ceilings are exceeded. Preserve the partial artifacts and logs; do not restart and silently continue the same phase.
+Do not proceed to 1,200+ if L4-1000 fails or if the host has insufficient memory/CPU/database headroom. Any optional L4-1200 run requires a separate code/config preflight update and an explicit test plan; the current `L4-1000` runner does not accept 1,200 as a silent substitute for 1,000.
 
-For SocialChat stimulus, use a controlled test account and a documented low-rate cadence (start at one eligible message every 10–15 seconds). Record the number of human players and stimulus rate in the test notes. The runner does not send messages or fabricate Bot traffic.
+Stop immediately if worldserver crashes/restarts, Bot count becomes unstable, memory approaches the cgroup/host limit, model queue grows continuously, provider failures/exceptions occur, queue rejections/expiries or mailbox/advisory drops appear, or WorldScript P95/P99 ceilings are exceeded. Preserve partial logs and artifacts; do not restart and silently continue the same run.
+
+For SocialChat stimulus, use a controlled test account and document the message rate (initially one eligible message every 10–15 seconds). Record human player count and stimulus rate. The runner does not send messages or fabricate Bot traffic.
 
 ## Required evidence
 
