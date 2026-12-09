@@ -71,6 +71,39 @@ class LinuxLoadPreflightTests(unittest.TestCase):
         self.assertTrue(result["social_enabled"])
         self.assertEqual(result["workers"], 4)
 
+    def test_l4_1000_requires_capacity_spawn_cap_and_model_social(self):
+        values = {
+            preflight.CONFIG_KEYS["model_enabled"]: "true",
+            preflight.CONFIG_KEYS["social_enabled"]: "true",
+            preflight.CONFIG_KEYS["workers"]: "2",
+            preflight.CONFIG_KEYS["model_name"]: "llama3.2:3b",
+            preflight.CONFIG_KEYS["bots_enabled"]: "true",
+            preflight.CONFIG_KEYS["spawn_auto_login"]: "true",
+            preflight.CONFIG_KEYS["spawn_max_count"]: "1200",
+            preflight.CONFIG_KEYS["spawn_batch_size"]: "5",
+            preflight.CONFIG_KEYS["spawn_batch_interval_ms"]: "500",
+        }
+        result = preflight.validate_phase_config(values, "L4-1000")
+        self.assertTrue(result["model_enabled"])
+        self.assertTrue(result["social_enabled"])
+        self.assertEqual(result["workers"], 2)
+        self.assertEqual(result["spawn_max_count"], 1200)
+
+    def test_l4_1000_rejects_spawn_cap_below_target(self):
+        values = {
+            preflight.CONFIG_KEYS["model_enabled"]: "true",
+            preflight.CONFIG_KEYS["social_enabled"]: "true",
+            preflight.CONFIG_KEYS["workers"]: "2",
+            preflight.CONFIG_KEYS["model_name"]: "llama3.2:3b",
+            preflight.CONFIG_KEYS["bots_enabled"]: "true",
+            preflight.CONFIG_KEYS["spawn_auto_login"]: "true",
+            preflight.CONFIG_KEYS["spawn_max_count"]: "500",
+            preflight.CONFIG_KEYS["spawn_batch_size"]: "5",
+            preflight.CONFIG_KEYS["spawn_batch_interval_ms"]: "500",
+        }
+        with self.assertRaisesRegex(ValueError, "MaxCount"):
+            preflight.validate_phase_config(values, "L4-1000")
+
     def test_l3_rejects_worker_count_outside_implementation_bound(self):
         values = {
             preflight.CONFIG_KEYS["model_enabled"]: "true",
