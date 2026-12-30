@@ -43,7 +43,8 @@ public:
     // exists (right after a successful login) -- for a caller that needs to do one-time setup
     // on a freshly created character (see BotSpawnRandom.cpp's leveled-bot spawner) without
     // adding yet another pending-queue mechanism just for that.
-    void SpawnBot(ObjectGuid::LowType charLowGuid, ChatHandler* handler, std::function<void(Player*)> onReady = nullptr);
+    void SpawnBot(ObjectGuid::LowType charLowGuid, ChatHandler* handler, std::function<void(Player*)> onReady = nullptr,
+        bool relocateOnLogin = true);
 
     // The master switch (CoaBots.Enable, default on): with it off no bot is ever logged in - not by command, not at start,
     // not for a group, battleground or dungeon fill. Read again every few seconds, so a changed config takes effect with
@@ -563,6 +564,11 @@ private:
     std::vector<ObjectGuid> _pendingGroupLeaves;
     std::vector<ObjectGuid::LowType> _pendingAutoLoginQueue;
     uint32 _autoLoginThrottleMs = 0;
+    void UpdatePopulation(uint32 diff);
+    std::unordered_set<ObjectGuid::LowType> _populationRoster;
+    uint32 _populationUpdateMs = 0;
+    uint32 _populationTargetMs = 0;
+    uint32 _populationTarget = 0;
     uint32 _heartbeatTimer = 0;
     std::unordered_set<ObjectGuid> _autoDungeonLeaders;
     std::unordered_map<ObjectGuid, std::unordered_set<uint32>> _clearedBosses;

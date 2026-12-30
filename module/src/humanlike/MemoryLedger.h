@@ -8,6 +8,7 @@
 #include "DatabaseEnv.h"
 #include "GameTime.h"
 #include "Log.h"
+#include "QueryResult.h"
 #include "StringFormat.h"
 
 #include <algorithm>

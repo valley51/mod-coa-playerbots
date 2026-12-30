@@ -192,6 +192,7 @@ struct WorldTask
 
     // A flight was requested for this trip (asked once; the ambient layer flies it).
     bool taxiRequested = false;
+    bool travelRetried = false;
 
     // Stopped by something outside the task (an ambient errand, a group, a manual command). The
     // task's clocks stand still from pausedAtMs until Resume(): an interruption that is not the
@@ -203,6 +204,14 @@ struct WorldTask
     char const* why = "";         // short planner reason, for .botcmd brain
 
     bool IsValid() const { return type != WorldTaskType::None; }
+
+    bool TryRetryTravel()
+    {
+        if (travelRetried)
+            return false;
+        travelRetried = true;
+        return true;
+    }
 
     // Moves every armed clock forward by `ms`: the task carries on as if those milliseconds never
     // happened. For external interruptions (see Pause/Resume).

@@ -3831,7 +3831,7 @@ WorldPersona MakeWorldPersona(Player* bot, BotAIState& state)
     persona.lean = uint8(state.soloIntent);
 
     HumanLike::PersonaProfile expanded;
-    if (GetHumanLikePersona(bot, expanded))
+    if (BotAI::GetHumanLikePersona(bot, expanded))
     {
         persona.combatProficiency = expanded.combatProficiency;
         persona.riskTolerance = expanded.riskTolerance;
@@ -4047,7 +4047,8 @@ void UpdateSoloWorld(Player* bot, uint32 diff, BotAIState& state, bool allowNewA
 // value, except for Support, which fights like Dps (combatRole) but must still find its own
 // Support-tagged profile (profileRole), not silently fail profile lookup and fall back to the
 // generic spellbook chain forever.
-void UpdateOffensive(Player* bot, uint32 diff, BotRole combatRole, BotRole profileRole, BotAIState& state)
+void UpdateOffensive(Player* bot, uint32 diff, BotRole combatRole, BotRole profileRole, BotAIState& state,
+    bool allowNewAmbientWork = true)
 {
     bool groupedFollower = bot->GetGroup() && !WorldParties::IsLeader(bot->GetGUID());
     if (bot->IsInCombat() || groupedFollower || state.manualCommand == BotManualCommand::Stay)
@@ -4751,7 +4752,7 @@ void UpdateOffensive(Player* bot, uint32 diff, BotRole combatRole, BotRole profi
     }
 }
 
-void UpdateHealer(Player* bot, uint32 diff, BotAIState& state)
+void UpdateHealer(Player* bot, uint32 diff, BotAIState& state, bool allowNewAmbientWork = true)
 {
     if (!bot || !bot->IsAlive() || !bot->IsInWorld())
         return;
@@ -4946,7 +4947,7 @@ void UpdateHealer(Player* bot, uint32 diff, BotAIState& state)
         // to hold aggro just because there's nothing to heal this tick. profileRole is also
         // Dps here (not Healer) -- a Healer-role bot generally has no separate Dps-tagged
         // profile of its own, so this correctly falls through to the generic spellbook chain.
-        UpdateOffensive(bot, diff, BotRole::Dps, BotRole::Dps, state);
+        UpdateOffensive(bot, diff, BotRole::Dps, BotRole::Dps, state, allowNewAmbientWork);
         return;
     }
 
@@ -5081,14 +5082,14 @@ void UpdateHealer(Player* bot, uint32 diff, BotAIState& state)
 // Support: maintain the party/raid buff, then fight exactly like Dps (a real Support player
 // still pulls their weight on damage -- see docs/roles.md's role taxonomy: every Support spec
 // but one is a DPS-hybrid, not a backline-only role). No taunt priority (that's Tank's job).
-void UpdateSupport(Player* bot, uint32 diff, BotAIState& state)
+void UpdateSupport(Player* bot, uint32 diff, BotAIState& state, bool allowNewAmbientWork = true)
 {
     TryMaintainBuff(bot, diff, state);
     // Item 12, Phase 2 fixup: combatRole is Dps (fights like one -- taunt/threat logic must not
     // apply), but profileRole stays Support so a registered "*_Support" Data-Driven profile is
     // actually found instead of silently failing lookup under BotRole::Dps forever and falling
     // back to the generic spellbook chain for every Support-role class/spec.
-    UpdateOffensive(bot, diff, BotRole::Dps, BotRole::Support, state);
+    UpdateOffensive(bot, diff, BotRole::Dps, BotRole::Support, state, allowNewAmbientWork);
 }
 
 // Awake hostile creatures of some weight within range of a point: what a ghost would wake up next to.
@@ -5154,6 +5155,13 @@ void UpdateDeathHandling(Player* bot, uint32 diff, BotAIState& state)
     WorldBrain::OnDeath(bot);
     state.wasDead = true;
     state.fieldRetreatTargetGuid.Clear();
+
+    if (state.manualCommand == BotManualCommand::None && !bot->isResurrectRequested() &&
+        WorldBrain::TryRecoverFromDangerousDeaths(bot))
+    {
+        state.hasGrindAnchor = false;
+        return;
+    }
 
     if (bot->HasPlayerFlag(PLAYER_FLAGS_GHOST))
     {
@@ -5435,9 +5443,9 @@ void Update(Player* bot, uint32 diff, bool allowNewAmbientWork)
         BotMovement::Update(bot, diff);
         TryMaintainClassPet(bot, diff, state);
         state.role = GetRoleForClassSpec(bot->getClass(), bot->GetPlayerSetting("core.ascension_active_spec", 0).value);
-        if (state.role == BotRole::Healer) UpdateHealer(bot, diff, state);
-        else if (state.role == BotRole::Support) UpdateSupport(bot, diff, state);
-        else UpdateOffensive(bot, diff, state.role, state.role, state);
+        if (state.role == BotRole::Healer) UpdateHealer(bot, diff, state, allowNewAmbientWork);
+        else if (state.role == BotRole::Support) UpdateSupport(bot, diff, state, allowNewAmbientWork);
+        else UpdateOffensive(bot, diff, state.role, state.role, state, allowNewAmbientWork);
         return;
     }
 
@@ -5549,11 +5557,11 @@ void Update(Player* bot, uint32 diff, bool allowNewAmbientWork)
     }
 
     if (state.role == BotRole::Healer)
-        UpdateHealer(bot, diff, state);
+        UpdateHealer(bot, diff, state, allowNewAmbientWork);
     else if (state.role == BotRole::Support)
-        UpdateSupport(bot, diff, state);
+        UpdateSupport(bot, diff, state, allowNewAmbientWork);
     else
-        UpdateOffensive(bot, diff, state.role, state.role, state);
+        UpdateOffensive(bot, diff, state.role, state.role, state, allowNewAmbientWork);
 }
 
 void LoadGatherLootData()

@@ -311,10 +311,14 @@ uint32 SelectVenomancerRotationSpell(Player* bot, Unit* target, uint32 activeSpe
             return spell;
     }
 
-    // 2. Form check:
-    // Spec 52 is Fortitude (Tank) -> prefer Scorpid Form (803183)
-    // Other specs -> prefer Stalker Form (800841)
-    if (activeSpec == 52)
+    // The starter ranged spells are unavailable in Spider Form. Clear a form
+    // saved before this bot picked a specialization so it can cast them again.
+    if (activeSpec == 0)
+    {
+        if (bot->HasAura(800841))
+            bot->RemoveAurasDueToSpell(800841);
+    }
+    else if (activeSpec == 52)
     {
         if (!bot->HasAura(803183))
             if (uint32 spell = TrySpell(bot, bot, 803183, true))

@@ -1,10 +1,13 @@
 #include "WorldBrain.h"
 #include "humanlike/MemoryLedger.h"
 #include "engine/BotDebugLog.h"
+#include "BotMgr.h"
 #include "BotMovement.h"
+#include "BotWorldBehavior.h"
 #include "BotZoneProgression.h"
 #include "BotWorldPoi.h"
 #include "Chat.h"
+#include "DBCStores.h"
 #include "GameTime.h"
 #include "Map.h"
 #include "ObjectAccessor.h"
@@ -28,6 +31,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
+#include <mutex>
 #include <unordered_map>
 
 using namespace WorldBrainInternal;
@@ -35,6 +40,8 @@ using namespace WorldBrainInternal;
 namespace
 {
     std::unordered_map<ObjectGuid, BrainState> _states;
+    std::mutex _starterDeathsMutex;
+    std::unordered_map<ObjectGuid, StarterRecovery::Failures> _starterDeaths;
 
     // A task paused (grouped, commanded) for longer than this is dropped and re-planned on return
     // rather than resumed: the world has moved on.
@@ -84,6 +91,7 @@ namespace
 
     struct BrainExtra
     {
+        StarterRecovery::Attempt starterRecovery;
         uint32 suspendedAtMs = 0;
         uint32 opportunityBeganMs = 0;
         bool opportunityStarted = false;
@@ -235,6 +243,9 @@ namespace
 
         if (result == ExecResult::Completed)
         {
+            if (task.type == WorldTaskType::QuestAccept || task.type == WorldTaskType::QuestTurnIn ||
+                task.type == WorldTaskType::QuestObjective)
+                state.starterRouteFailures = {};
             // Work on the quest succeeded: its next failure starts the back-off from scratch.
             if (task.type == WorldTaskType::QuestObjective)
                 state.questSuspensions.erase(task.quest.questId);
@@ -258,6 +269,10 @@ namespace
                 HumanLike::GlobalMemoryLedger().Record(bot->GetGUID().GetCounter(),
                     HumanLike::MemoryEventType::TaskFailed, task.quest.questId, 0,
                     uint32(reason), HumanLike::MemoryImportance::Normal);
+            if (bot->GetLevel() <= StarterRecovery::MaxLevel &&
+                StarterRecovery::IsRouteFailure(task.type, task.phase, reason))
+                state.starterRouteFailures.Record(now, bot->GetMapId(), 0, StarterRecovery::RouteWindowMs,
+                    StarterRecovery::RouteLimit);
             LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()), "Bot '{}' TaskFailed {} #{} (quest {}, phase {}): {}.", bot->GetName(),
                 WorldTaskTypeName(task.type), task.id, task.quest.questId, TaskPhaseName(task.phase), FailureReasonName(reason));
             NoteEvent(state, Acore::StringFormat("gave up on {} (quest {}): {}", WorldTaskTypeName(task.type), task.quest.questId,
@@ -293,6 +308,18 @@ namespace
                     break;
                 case WorldTaskType::Travel:
                     state.failures.Remember(FailKind::Hub, task.npcSpawnId, now, cfg.clusterFailMs * 2, uint8(reason));
+                    state.preferNearbyQuestGiver = true;
+                    break;
+                case WorldTaskType::QuestAccept:
+                case WorldTaskType::QuestTurnIn:
+                    if (task.npcSpawnId)
+                        state.failures.Remember(FailKind::Npc, task.npcSpawnId, now, cfg.npcFailMs, uint8(reason));
+                    if (reason == FailureReason::Timeout || reason == FailureReason::Unreachable || reason == FailureReason::NoTargets)
+                    {
+                        state.preferNearbyQuestGiver = true;
+                        LOG_INFO("module.coa-playerbots.navigation", "QuestGiverUnreachable: '{}' {} (spawn {}, reason {}).",
+                            bot->GetName(), WorldTaskTypeName(task.type), task.npcSpawnId, FailureReasonName(reason));
+                    }
                     break;
                 default:
                     break;
@@ -315,6 +342,138 @@ namespace
         Count(state.metrics, &WorldMetrics::replans);
         state.task = WorldTask();
         state.nextPlanMs = NowMs() + RollRange(state, 0x2e0f, 500, 2500);
+    }
+
+    bool CanReturnToStarterCamp(Player const* bot)
+    {
+        return WorldBrainSettings::Get().enabled && bot->GetLevel() <= StarterRecovery::MaxLevel &&
+            bot->IsInWorld() && bot->GetMap() && !bot->GetMap()->Instanceable() && !bot->GetGroup() && !bot->duel &&
+            !bot->IsInCombat() && !bot->IsInFlight() && !bot->GetTransport() && !bot->GetVehicle() &&
+            !bot->IsBeingTeleported();
+    }
+
+    struct StarterCamp
+    {
+        BotZoneProgression::ZoneHub const* hub = nullptr;
+        float ground = 0.0f;
+        uint32 giverSpawn = 0;
+    };
+
+    StarterCamp FindStarterCamp(Player* bot, BrainState& state)
+    {
+        constexpr float SafeRisk = 3.0f;
+        constexpr float QuestGiverRadius = 150.0f;
+        constexpr float LandingHeightTolerance = 6.0f;
+        Map const* map = bot->GetMap();
+        TeamId const team = bot->GetTeamId();
+        uint8 const level = bot->GetLevel();
+        uint32 const phase = bot->GetPhaseMask();
+        FactionTemplateEntry const* botFaction = bot->GetFactionTemplateEntry();
+        if (!botFaction || !QuestKB::IsReady())
+            return {};
+
+        StarterCamp nearest;
+        float nearestDistance = std::numeric_limits<float>::max();
+        std::vector<GiverSpot const*> givers;
+        for (BotZoneProgression::ZoneHub const& camp : BotZoneProgression::StartingHubs())
+        {
+            if (camp.mapId != map->GetId() || camp.team != team || level < camp.minLevel || level > camp.maxLevel ||
+                BotZoneProgression::ExpansionBlocked(camp.mapId, camp.x, camp.y))
+                continue;
+
+            float distance = bot->GetExactDist(camp.x, camp.y, camp.z);
+            if (distance < 15.0f || distance >= nearestDistance ||
+                DangerMap::Risk(camp.mapId, camp.x, camp.y, level, uint8(team)) > SafeRisk)
+                continue;
+
+            float const ground = map->GetHeight(phase, camp.x, camp.y, camp.z + LandingHeightTolerance, true,
+                2.0f * LandingHeightTolerance);
+            if (!std::isfinite(ground) || std::abs(ground - camp.z) > LandingHeightTolerance ||
+                map->IsInWater(phase, camp.x, camp.y, ground + 0.5f, bot->GetCollisionHeight()))
+                continue;
+
+            givers.clear();
+            QuestKB::GiversNear(camp.mapId, camp.x, camp.y,
+                std::min(QuestGiverRadius, WorldBrainSettings::Get().giverSearchRadius), givers);
+            auto eligibleGiver = [&](GiverSpot const* giver)
+            {
+                if (giver->gameObject || (giver->phaseMask && !(phase & giver->phaseMask)) ||
+                    DangerMap::Risk(camp.mapId, giver->x, giver->y, level, uint8(team)) > SafeRisk ||
+                    !map->isInLineOfSight(camp.x, camp.y, ground + 2.0f, giver->x, giver->y, giver->z + 2.0f,
+                        phase, LINEOFSIGHT_ALL_CHECKS, VMAP::ModelIgnoreFlags::Nothing))
+                    return false;
+                CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(giver->entry);
+                FactionTemplateEntry const* faction = creature ? sFactionTemplateStore.LookupEntry(creature->faction) : nullptr;
+                if (!faction || faction->IsHostileTo(*botFaction) || botFaction->IsHostileTo(*faction))
+                    return false;
+                return std::any_of(giver->quests.begin(), giver->quests.end(), [&](uint32 id)
+                {
+                    Quest const* quest = sObjectMgr->GetQuestTemplate(id);
+                    char const* reason = nullptr;
+                    return quest && QuestInteraction::WouldAccept(bot, state, quest, reason);
+                });
+            };
+            if (auto giver = std::find_if(givers.begin(), givers.end(), eligibleGiver); giver != givers.end())
+            {
+                nearest = { &camp, ground, (*giver)->spawnId };
+                nearestDistance = distance;
+            }
+        }
+        return nearest;
+    }
+
+    bool TryReturnToStarterCamp(Player* bot, BrainState* state, char const* reason)
+    {
+        if (!CanReturnToStarterCamp(bot))
+            return false;
+
+        uint32 const now = NowMs();
+        StarterRecovery::Attempt& attempt = _extra[bot->GetGUID()].starterRecovery;
+        if (!attempt.Ready(now))
+            return false;
+        attempt = { now, false };
+        if (BotZoneProgression::IsRealPlayerNearby(bot))
+            return false;
+
+        BrainState scratch;
+        StarterCamp const camp = FindStarterCamp(bot, state ? *state : scratch);
+        if (!camp.hub || !bot->TeleportTo(camp.hub->mapId, camp.hub->x, camp.hub->y, camp.ground + 0.5f, camp.hub->o))
+            return false;
+
+        if (!bot->IsAlive())
+        {
+            bot->ResurrectPlayer(0.5f, false);
+            if (bot->IsAlive())
+                bot->SpawnCorpseBones();
+        }
+        if (state)
+        {
+            DropTask(bot, *state, FailureReason::Relocated);
+            state->failures.Forget(FailKind::Npc, camp.giverSpawn);
+            state->starterRouteFailures = {};
+            state->travelRoute = {};
+            state->route.clear();
+            state->emptyPlans = 0;
+            state->noWorkOnMap = false;
+            state->breakUntilMs = 0;
+            state->preferNearbyQuestGiver = true;
+            state->nextPlanMs = now;
+            StartSession(*state, now);
+        }
+        {
+            std::lock_guard lock(_starterDeathsMutex);
+            _starterDeaths.erase(bot->GetGUID());
+        }
+        MoveOwner const owner = BotMovement::CurrentOwner(bot);
+        if (owner != MoveOwner::None)
+            BotMovement::ForceReleaseOwner(bot, owner);
+        BotMovement::ResetRequest(bot->GetGUID());
+        BotWorldBehavior::Forget(bot->GetGUID());
+        sBotMgr->QueueTeleportAck(bot->GetSession());
+        attempt.succeeded = true;
+        LOG_INFO("module.coa-playerbots.navigation", "StarterCampRecovery: '{}' (level {}) returned to {} after {}.",
+            bot->GetName(), uint32(bot->GetLevel()), camp.hub->name, reason);
+        return true;
     }
 
     void StartTask(Player* bot, BrainState& state, WorldTask task)
@@ -382,7 +541,7 @@ namespace
         uint32 total = 0;
         for (Option const& option : options)
             total += option.weight;
-        uint32 roll = Roll(state, 0xac71) % std::max<uint32>(1, total);
+        uint32 roll = WorldBrainInternal::Roll(state, 0xac71) % std::max<uint32>(1, total);
         WorldDirective chosen = WorldDirective::Ambient;
         for (Option const& option : options)
         {
@@ -436,7 +595,7 @@ namespace
         if (bot->IsInCombat() || !HasGatherSkill(bot))
             return false;
         // Gatherers can't walk past a herb; everyone else only sometimes stops.
-        if (Roll(state, 0x0dd3) % 100 >= state.persona.gathering)
+        if (WorldBrainInternal::Roll(state, 0x0dd3) % 100 >= state.persona.gathering)
             return false;
 
         uint16 herb = bot->GetSkillValue(SKILL_HERBALISM);
@@ -603,7 +762,10 @@ namespace WorldBrain
         // Time the task's own business took while the brain was not ticking -- a fight with an
         // add, resting, looting, a corpse run -- is not time spent in the phase it interrupted.
         if (!resumed && state.task.IsValid() && state.lastUpdateMs && now - state.lastUpdateMs > BRAIN_GAP_MS)
+        {
             state.task.ShiftPhaseClock(now - state.lastUpdateMs);
+            state.travelRoute.blockedSinceMs.reset();
+        }
 
         state.lastUpdateMs = now;
         state.lastX = bot->GetPositionX();
@@ -623,6 +785,12 @@ namespace WorldBrain
             else
                 return state.opportunity;
         }
+
+        if (!state.pausedByEncounter && !state.pausedBySocial &&
+            state.starterRouteFailures.Reached(now, bot->GetMapId(), 0, StarterRecovery::RouteWindowMs,
+                StarterRecovery::RouteLimit) &&
+            TryReturnToStarterCamp(bot, &state, "repeated quest route failures"))
+            return WorldDirective::Busy;
 
         // Dynamic Bot Encounters temporarily intercept open-world intent while pausing the bot's
         // normal WorldBrain task; once the encounter finishes, the task resumes from its pause.
@@ -718,7 +886,7 @@ namespace WorldBrain
 
             // A bot in a grinding mood does not always drop everything to travel to a new hub.
             bool grindMood = state.activity == WorldDirective::Grind && now < state.activityUntilMs &&
-                persona.lean == LEAN_GRIND && Roll(state, 0x6a1d) % 100 < 60;
+                persona.lean == LEAN_GRIND && WorldBrainInternal::Roll(state, 0x6a1d) % 100 < 60;
             if (task.IsValid() && !(grindMood && task.type == WorldTaskType::Travel))
             {
                 state.emptyPlans = 0;
@@ -857,6 +1025,35 @@ namespace WorldBrain
         state.task.quest.lastFailure = FailureReason::Died;
         SetPhase(bot, state, TaskPhase::Recover, "died");
         NoteEvent(state, Acore::StringFormat("died during task #{} (quest {})", state.task.id, state.task.quest.questId));
+    }
+
+    void NoteCreatureDeath(Player const* bot, uint8 creatureLevel)
+    {
+        WorldBrainConfig const& cfg = WorldBrainSettings::Get();
+        if (!StarterRecovery::IsDangerousDeath(bot->GetLevel(), creatureLevel, cfg.maxLevelAbove) ||
+            !CanReturnToStarterCamp(bot))
+            return;
+
+        std::lock_guard lock(_starterDeathsMutex);
+        _starterDeaths[bot->GetGUID()].Record(NowMs(), bot->GetMapId(), bot->GetZoneId(),
+            StarterRecovery::DeathWindowMs, StarterRecovery::DeathLimit);
+    }
+
+    bool TryRecoverFromDangerousDeaths(Player* bot)
+    {
+        if (bot->GetLevel() > StarterRecovery::MaxLevel)
+            return false;
+
+        {
+            std::lock_guard lock(_starterDeathsMutex);
+            auto const deaths = _starterDeaths.find(bot->GetGUID());
+            if (deaths == _starterDeaths.end() ||
+                !deaths->second.Reached(NowMs(), bot->GetMapId(), bot->GetZoneId(), StarterRecovery::DeathWindowMs,
+                    StarterRecovery::DeathLimit))
+                return false;
+        }
+
+        return TryReturnToStarterCamp(bot, FindState(bot->GetGUID()), "repeated deaths to higher-level creatures");
     }
 
     bool HasQuestWork(Player* bot)
@@ -1105,5 +1302,7 @@ namespace WorldBrain
         PopulationHeatmap::Remove(botGuid);
         _states.erase(botGuid);
         _extra.erase(botGuid);
+        std::lock_guard lock(_starterDeathsMutex);
+        _starterDeaths.erase(botGuid);
     }
 }

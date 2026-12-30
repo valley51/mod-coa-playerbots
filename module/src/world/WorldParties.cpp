@@ -3,6 +3,7 @@
 #include "WorldPacket.h"
 #include "humanlike/MemoryLedger.h"
 #include "humanlike/ModelRuntime.h"
+#include "humanlike/SocialChatPolicy.h"
 #include "humanlike/SocialDialogueRequest.h"
 #include "humanlike/SocialDialogueConsumer.h"
 #include "BotAI.h"

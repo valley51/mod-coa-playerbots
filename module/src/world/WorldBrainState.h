@@ -15,9 +15,11 @@
 #include "Log.h"
 #include "ObjectGuid.h"
 #include "StringFormat.h"
+#include "StarterRecovery.h"
 #include "WorldBrainConfig.h"
 #include "WorldMetrics.h"
 #include "WorldTask.h"
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -43,7 +45,7 @@ struct TravelRoute
     uint32 plannedAtMs = 0;
     size_t next = 0;                 // index of the waypoint being walked to
     bool disabled = false;           // a waypoint could not be reached: go straight for this goal
-    uint32 blockedSinceMs = 0;       // the movement layer has been refusing the current waypoint since then
+    std::optional<uint32> blockedSinceMs;
     std::vector<DangerMap::Waypoint> points;
 };
 
@@ -70,6 +72,7 @@ struct BrainState
     SuspendReason suspendReason = SuspendReason::None;
 
     FailureMemory failures;
+    StarterRecovery::Failures starterRouteFailures;
     // Transient failures in a row per quest; sets the back-off (QuestPolicy::SuspendMs). Never abandons.
     std::unordered_map<uint32, uint32> questSuspensions;
 
@@ -108,6 +111,7 @@ struct BrainState
     uint32 emptyPlans = 0;
     // The last planner pass found no quest work and no hub on this map at all.
     bool noWorkOnMap = false;
+    bool preferNearbyQuestGiver = false;
     uint32 nextRelocationAskMs = 0;
     uint32 nextLogCleanupMs = 0;
 

@@ -9,6 +9,7 @@
 #include "QuestExecutor.h"
 #include "QuestInteraction.h"
 #include "WorldReservations.h"
+#include "WorldTravelPolicy.h"
 #include <cmath>
 
 using namespace WorldBrainInternal;
@@ -38,6 +39,8 @@ namespace
 
         if (PhaseElapsed(state) > cfg.travelTimeoutMs)
         {
+            if (WorldExecutor::RetryTravel(bot, state, FailureReason::Timeout))
+                return ExecResult::Running;
             task.quest.lastFailure = FailureReason::Timeout;
             return ExecResult::Failed;
         }
@@ -59,6 +62,8 @@ namespace
         if (status == NavStatus::Stuck)
         {
             Count(state.metrics, &WorldMetrics::movementStuck);
+            if (WorldExecutor::RetryTravel(bot, state, FailureReason::Unreachable))
+                return ExecResult::Running;
             task.quest.lastFailure = FailureReason::Unreachable;
             return ExecResult::Failed;
         }
@@ -119,29 +124,24 @@ namespace WorldExecutor
             float tr = viaWaypoint ? 20.0f : radius;
             uint64 leg = viaWaypoint ? goal + ((uint64(route.next) + 1) << 56) : goal;
 
-            status = BotMovement::Navigate(bot, OwnerFor(state.task), leg, tx, ty, tz, tr, &state.travelToken, allowMount);
+            status = WorldTravelPolicy::CheckBlocked(
+                BotMovement::Navigate(bot, OwnerFor(state.task), leg, tx, ty, tz, tr, &state.travelToken, allowMount),
+                now, route.blockedSinceMs);
             if (!viaWaypoint)
                 break;
-            if (status == NavStatus::Arrived)
+
+            bool const withinWaypoint = status == NavStatus::Superseded &&
+                std::hypot(bot->GetPositionX() - tx, bot->GetPositionY() - ty) <= tr;
+            if (WorldTravelPolicy::ReachedWaypoint(status, withinWaypoint))
             {
                 ++route.next;
                 status = NavStatus::Moving;
                 continue;
             }
-            if (status == NavStatus::Blocked)
-            {
-                // Refused (typically no path to the waypoint: water, a cliff): after a few seconds go straight instead.
-                if (!route.blockedSinceMs)
-                    route.blockedSinceMs = now;
-                if (now - route.blockedSinceMs > 4000)
-                    status = NavStatus::Stuck;
-            }
-            else
-                route.blockedSinceMs = 0;
             if (status == NavStatus::Stuck)
             {
                 route.disabled = true;
-                route.blockedSinceMs = 0;
+                route.blockedSinceMs.reset();
                 BotMovement::ResetRequest(bot->GetGUID());
                 status = NavStatus::Moving;
             }
@@ -152,6 +152,20 @@ namespace WorldExecutor
         if (after && after->progress.stage > stageBefore)
             Count(state.metrics, &WorldMetrics::travelRetries);
         return status;
+    }
+
+    bool RetryTravel(Player* bot, BrainState& state, FailureReason reason)
+    {
+        if (!state.task.TryRetryTravel())
+            return false;
+
+        ReleaseTask(bot, state);
+        state.travelRoute = TravelRoute();
+        SetPhase(bot, state, TaskPhase::Recover, "replanning the route");
+        Count(state.metrics, &WorldMetrics::replans);
+        LOG_INFO("module.coa-playerbots.navigation", "QuestRouteReplanned: '{}' {} (destination {}, reason {}).",
+            bot->GetName(), WorldTaskTypeName(state.task.type), state.task.npcSpawnId, FailureReasonName(reason));
+        return true;
     }
 
     bool TryRequestFlight(Player* bot, BrainState& state, float x, float y, float z)
@@ -195,6 +209,7 @@ namespace WorldExecutor
             BotMovement::ForceReleaseOwner(bot, OwnerFor(task));
         state.travelToken = {};
         BotMovement::ResetRequest(bot->GetGUID());
+        state.travelRoute.blockedSinceMs.reset();
         PopulationHeatmap::ClearIncoming(bot->GetGUID());
 
         // A paused task holds no mob: the reservation would lapse during the interruption anyway,
