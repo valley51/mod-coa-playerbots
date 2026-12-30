@@ -251,7 +251,7 @@ std::string DescribeBuildPicks(Player* bot)
         }
         std::string error;
         if (!AscensionClassServiceBridge::SetTalentRank(bot, *entry, pick.rank, error))
-            out += "level " + std::to_string(pick.level) + " entry " + std::to_string(pick.entryId) + " rank " + std::to_string(pick.rank) + ": " + error + "\n";
+            out += "level " + std::to_string(pick.level) + " entry " + std::to_string(pick.entryId) + " rank " + std::to_string(pick.rank) + ": " + error + "\r\n";
     }
     return out;
 }

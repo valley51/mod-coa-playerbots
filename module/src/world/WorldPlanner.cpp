@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_set>
+#include <utility>
 
 using namespace WorldBrainInternal;
 
@@ -390,6 +391,7 @@ namespace WorldPlanner
         if (!QuestKB::IsReady())
             return none;
 
+        bool const preferNearbyQuestGiver = std::exchange(state.preferNearbyQuestGiver, false);
         WorldBrainConfig const& cfg = WorldBrainSettings::Get();
         uint32 now = NowMs();
         uint64 botRaw = bot->GetGUID().GetRawValue();
@@ -598,6 +600,15 @@ namespace WorldPlanner
                     + 8.0f * WorldUtility::Jitter(botRaw, spot->spawnId);
                 c.task.utility = c.utility;
                 c.task.why = chain ? "pick up the next quest of a chain" : "pick up new quests";
+                if (preferNearbyQuestGiver)
+                {
+                    c.task.why = "find another nearby quest giver after a route failure";
+                    state.noWorkOnMap = false;
+                    state.route.clear();
+                    LOG_INFO("module.coa-playerbots.navigation", "QuestGiverFallback: '{}' selected nearby giver {} (spawn {}, {:.0f} yd).",
+                        bot->GetName(), c.task.npcEntry, c.task.npcSpawnId, where.distance);
+                    return std::move(c.task);
+                }
                 others.push_back(std::move(c));
             }
         }

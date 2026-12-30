@@ -3,6 +3,7 @@
 
 #include "Common.h"
 #include "SharedDefines.h"
+#include <span>
 #include <vector>
 
 class Player;
@@ -36,6 +37,7 @@ namespace BotZoneProgression
 
     // Returns the race's designated 1-10 starting hub (all coordinates from game_tele)
     ZoneHub const* GetStartingHubForRace(uint8 race);
+    std::span<ZoneHub const> StartingHubs();
 
     // Returns an appropriate hub for the given level and faction
     ZoneHub const* GetRandomHubForLevel(uint8 level, TeamId team);

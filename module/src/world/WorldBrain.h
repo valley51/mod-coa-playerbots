@@ -56,6 +56,8 @@ namespace WorldBrain
 
     // The bot died: drop the live target claim, keep the task, re-evaluate the area on return.
     void OnDeath(Player* bot);
+    void NoteCreatureDeath(Player const* bot, uint8 creatureLevel);
+    bool TryRecoverFromDangerousDeaths(Player* bot);
 
     // Whether the bot has quest work it can do on its current map -- zone progression asks before
     // relocating a bot that is in the middle of something.

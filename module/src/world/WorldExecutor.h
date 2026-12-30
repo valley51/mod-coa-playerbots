@@ -33,6 +33,8 @@ namespace WorldExecutor
     NavStatus TravelTo(Player* bot, BrainState& state, uint8 sub, float x, float y, float z, float radius,
         uint64 goalSalt = 0, bool allowMount = true);
 
+    bool RetryTravel(Player* bot, BrainState& state, FailureReason reason);
+
     // Asks the ambient layer to fly the bot toward (x, y, z) when that is worth it. True when a
     // flight was requested (the ambient layer takes over from the next tick).
     bool TryRequestFlight(Player* bot, BrainState& state, float x, float y, float z);

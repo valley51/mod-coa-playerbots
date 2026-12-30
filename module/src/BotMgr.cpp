@@ -26,6 +26,7 @@
 #include "CharacterCache.h"
 #include "Chat.h"
 #include "Config.h"
+#include "Containers.h"
 #include "Corpse.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
@@ -38,6 +39,7 @@
 #include "GameTime.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
+#include "LFGMgr.h"
 #include "Log.h"
 #include "LootMgr.h"
 #include "Mail.h"
@@ -410,7 +412,8 @@ bool BotMgr::BotsEnabled()
     return enabled;
 }
 
-void BotMgr::SpawnBot(ObjectGuid::LowType charLowGuid, ChatHandler* handler, std::function<void(Player*)> onReady)
+void BotMgr::SpawnBot(ObjectGuid::LowType charLowGuid, ChatHandler* handler, std::function<void(Player*)> onReady,
+    bool relocateOnLogin)
 {
     if (!BotsEnabled())
     {
@@ -492,7 +495,7 @@ void BotMgr::SpawnBot(ObjectGuid::LowType charLowGuid, ChatHandler* handler, std
     // registration, so callbacks queued on the World-level processor still complete. See
     // pilot/README.md for the full story of how this was found.
     sWorld->AddQueryHolderCallback(CharacterDatabase.DelayQueryHolder(holder)).AfterComplete(
-        [this, botSession, charLowGuid](SQLQueryHolderBase const& completedHolder)
+        [this, botSession, charLowGuid, relocateOnLogin](SQLQueryHolderBase const& completedHolder)
         {
             botSession->HandlePlayerLoginFromDB(static_cast<LoginQueryHolder const&>(completedHolder));
             auto callbacks = std::move(_pendingBotLogins[charLowGuid]);
@@ -504,10 +507,8 @@ void BotMgr::SpawnBot(ObjectGuid::LowType charLowGuid, ChatHandler* handler, std
                 LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()), "BotMgr: bot '{}' ({}) logged in successfully.",
                     bot->GetName(), bot->GetGUID().ToString());
 
-                // Ensure all newly spawned bots relocate to appropriate zones (fixes bots clustering at spawn points).
-                // This is called for all spawn paths; if onReady also relocates (e.g., ApplyFreshBotSetup),
-                // calling it twice is safe and idempotent.
-                BotZoneProgression::RelocateBot(bot, true /*force initial relocation*/);
+                if (relocateOnLogin)
+                    BotZoneProgression::RelocateBot(bot, true /*force initial relocation*/);
 
                 for (auto& onReady : callbacks)
                     if (onReady) onReady(bot);
@@ -3234,17 +3235,18 @@ void BotMgr::DoRollPass(WorldSession* session, Roll* roll)
     session->HandleLootRoll(packet);
 }
 
-void BotMgr::QueueAllBotsForAutoLogin()
+namespace
+{
+QueryResult LoadBotRoster()
 {
     std::string accountPrefix = sConfigMgr->GetOption<std::string>("CoaBots.RandomSpawn.AccountPrefix", "CoaBotHost");
-    uint32 maxBots = sConfigMgr->GetOption<uint32>("CoaBots.AutoLogin.MaxCount", 800);
+    if (accountPrefix.empty())
+        return {};
+    LoginDatabase.EscapeString(accountPrefix);
 
     QueryResult accounts = LoginDatabase.Query("SELECT id FROM account WHERE username LIKE '{}%'", accountPrefix);
     if (!accounts)
-    {
-        LOG_INFO("module.coa-playerbots", "BotMgr: auto-login found no bot-hosting accounts yet.");
-        return;
-    }
+        return {};
 
     std::ostringstream accountIds;
     do
@@ -3255,16 +3257,35 @@ void BotMgr::QueueAllBotsForAutoLogin()
     idList.pop_back();
 
     // Prioritize bots in guilds or with active gather orders, then other bots
-    QueryResult chars = CharacterDatabase.Query(
+    return CharacterDatabase.Query(
         "SELECT c.guid FROM characters c "
         "LEFT JOIN guild_member gm ON c.guid = gm.guid "
         "LEFT JOIN mod_coa_bot_guild_gather_orders go ON c.guid = go.bot_guid "
-        "WHERE c.account IN ({}) "
+        "WHERE c.account IN ({}) AND c.deleteDate IS NULL "
         "ORDER BY (gm.guildid IS NOT NULL OR go.bot_guid IS NOT NULL) DESC, c.guid ASC",
         idList
     );
+}
+
+bool CanRotateOffline(Player* bot)
+{
+    return bot->IsInWorld() && bot->IsAlive() && !bot->IsInCombat() && !bot->GetGroup() &&
+        !bot->GetGroupInvite() && !bot->GetTradeData() && !bot->IsNonMeleeSpellCast(false) &&
+        !bot->IsBeingTeleported() && !bot->IsInFlight() && !bot->IsFalling() && !bot->GetMap()->Instanceable() &&
+        !bot->InBattlegroundQueue() && sLFGMgr->GetState(bot->GetGUID()) == lfg::LFG_STATE_NONE &&
+        !CoaTraining::Owns(bot->GetGUID());
+}
+}
+
+void BotMgr::QueueAllBotsForAutoLogin()
+{
+    uint32 maxBots = sConfigMgr->GetOption<uint32>("CoaBots.AutoLogin.MaxCount", 800);
+    QueryResult chars = LoadBotRoster();
     if (!chars)
+    {
+        LOG_INFO("module.coa-playerbots", "BotMgr: auto-login found no bot characters yet.");
         return;
+    }
 
     uint32 queued = 0;
     do
@@ -3285,6 +3306,96 @@ void BotMgr::QueueAllBotsForAutoLogin()
     std::reverse(_pendingAutoLoginQueue.begin(), _pendingAutoLoginQueue.end());
 
     LOG_INFO("module.coa-playerbots", "BotMgr: queued {} bot(s) for gradual auto-login (cap: {}).", queued, maxBots);
+}
+
+void BotMgr::UpdatePopulation(uint32 diff)
+{
+    constexpr uint32 batchIntervalMs = 5 * IN_MILLISECONDS;
+    constexpr uint32 targetIntervalMs = 90 * IN_MILLISECONDS;
+    constexpr uint32 batchSize = 3;
+
+    _populationTargetMs -= std::min(_populationTargetMs, diff);
+    if (_populationUpdateMs > diff)
+    {
+        _populationUpdateMs -= diff;
+        return;
+    }
+    _populationUpdateMs = batchIntervalMs;
+
+    if (!sConfigMgr->GetOption<bool>("CoaBots.Population.Enable", false, false))
+    {
+        _populationTargetMs = 0;
+        return;
+    }
+    if (!_pendingAutoLoginQueue.empty() || !_pendingBotLogins.empty())
+        return;
+
+    uint32 const maximum = sConfigMgr->GetOption<uint32>("CoaBots.Population.MaxOnline", 200, false);
+    uint32 const minimum = std::min(maximum, sConfigMgr->GetOption<uint32>("CoaBots.Population.MinOnline", 150, false));
+    std::vector<Player*> bots = GetOnlineBots();
+    uint32 const online = uint32(bots.size());
+    if (!_populationTargetMs || _populationTarget < minimum || _populationTarget > maximum)
+    {
+        _populationRoster.clear();
+        if (QueryResult roster = LoadBotRoster())
+            do
+                _populationRoster.insert((*roster)[0].Get<uint32>());
+            while (roster->NextRow());
+
+        _populationTargetMs = targetIntervalMs;
+        if (minimum < maximum && online >= minimum && online <= maximum)
+        {
+            _populationTarget = urand(minimum, maximum - 1);
+            if (_populationTarget >= online)
+                ++_populationTarget;
+        }
+        else
+            _populationTarget = urand(minimum, maximum);
+        LOG_INFO("module.coa-playerbots", "Bot population: target {} (range {}-{}, online {}, roster {}).",
+            _populationTarget, minimum, maximum, online, _populationRoster.size());
+    }
+
+    if (online > _populationTarget)
+    {
+        uint32 remaining = std::min(batchSize, online - _populationTarget);
+        Acore::Containers::RandomShuffle(bots);
+        for (Player* bot : bots)
+        {
+            ObjectGuid::LowType const guid = bot->GetGUID().GetCounter();
+            if (!_populationRoster.contains(guid) || !CanRotateOffline(bot))
+                continue;
+            LOG_INFO("module.coa-playerbots", "Bot population: logging out '{}' (guid {}).", bot->GetName(), guid);
+            DespawnBot(guid, nullptr);
+            if (!--remaining)
+                break;
+        }
+    }
+    else if (online < _populationTarget)
+    {
+        std::unordered_set<ObjectGuid::LowType> onlineGuids;
+        for (Player* bot : bots)
+            onlineGuids.insert(bot->GetGUID().GetCounter());
+
+        std::vector<ObjectGuid::LowType> offline;
+        for (ObjectGuid::LowType guid : _populationRoster)
+            if (!onlineGuids.contains(guid))
+                offline.push_back(guid);
+        Acore::Containers::RandomShuffle(offline);
+
+        uint32 remaining = std::min(batchSize, _populationTarget - online);
+        for (ObjectGuid::LowType guid : offline)
+        {
+            ObjectGuid const playerGuid = ObjectGuid::Create<HighGuid::Player>(guid);
+            if (ObjectAccessor::FindPlayer(playerGuid) || !IsBotAccountId(sCharacterCache->GetCharacterAccountIdByGuid(playerGuid)))
+                continue;
+            SpawnBot(guid, nullptr, [guid](Player* bot)
+            {
+                LOG_INFO("module.coa-playerbots", "Bot population: logged in '{}' (guid {}).", bot->GetName(), guid);
+            }, /*relocateOnLogin=*/false);
+            if (!--remaining)
+                break;
+        }
+    }
 }
 
 // A player who opens a trade window with a bot gets a bot that takes part: it opens its side, offers nothing and
@@ -3393,6 +3504,7 @@ void BotMgr::Update(uint32 diff)
         }
     }
 
+    UpdatePopulation(diff);
     if (_botSessions.empty())
         return;
 

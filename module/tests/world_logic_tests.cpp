@@ -21,7 +21,9 @@
 #include "ReservationTable.h"
 #include "SocialRules.h"
 #include "SpawnClustering.h"
+#include "StarterRecovery.h"
 #include "WorldTask.h"
+#include "WorldTravelPolicy.h"
 #include "WorldUtility.h"
 #include <cstdio>
 #include <set>
@@ -44,6 +46,46 @@ namespace
 }
 
 #define CHECK(cond) Check((cond), #cond, __LINE__)
+
+static void TestQuestTravelRecovery()
+{
+    using namespace WorldTravelPolicy;
+
+    CHECK(ReachedWaypoint(NavStatus::Arrived, false));
+    CHECK(ReachedWaypoint(NavStatus::Superseded, true));
+    CHECK(!ReachedWaypoint(NavStatus::Superseded, false));
+    CHECK(!ReachedWaypoint(NavStatus::Blocked, true));
+
+    std::optional<uint32> blockedSince;
+    CHECK(CheckBlocked(NavStatus::Blocked, 0, blockedSince) == NavStatus::Blocked);
+    CHECK(CheckBlocked(NavStatus::Blocked, BlockedTimeoutMs - 1, blockedSince) == NavStatus::Blocked);
+    CHECK(CheckBlocked(NavStatus::Blocked, BlockedTimeoutMs, blockedSince) == NavStatus::Stuck);
+    CHECK(CheckBlocked(NavStatus::Moving, BlockedTimeoutMs + 1, blockedSince) == NavStatus::Moving);
+    CHECK(!blockedSince);
+    CHECK(CheckBlocked(NavStatus::Blocked, BlockedTimeoutMs * 2, blockedSince) == NavStatus::Blocked);
+    CHECK(CheckBlocked(NavStatus::Superseded, BlockedTimeoutMs * 3, blockedSince) == NavStatus::Superseded);
+    CHECK(!blockedSince);
+
+    WorldTask pickup;
+    pickup.type = WorldTaskType::QuestAccept;
+    pickup.npcSpawnId = 42;
+    pickup.deadlineMs = 30000;
+    CHECK(pickup.TryRetryTravel());
+    CHECK(pickup.npcSpawnId == 42);
+    CHECK(pickup.deadlineMs == 30000);
+    CHECK(!pickup.TryRetryTravel());
+
+    FailureMemory failures;
+    failures.Remember(FailKind::Npc, pickup.npcSpawnId, 1000, 10000, uint8(FailureReason::Unreachable));
+    CHECK(failures.Has(FailKind::Npc, 42, 1000));
+    CHECK(!failures.Has(FailKind::Npc, 43, 1000));
+    CHECK(!failures.Has(FailKind::Npc, 42, 11000));
+
+    WorldTask alternate;
+    alternate.type = WorldTaskType::QuestAccept;
+    alternate.npcSpawnId = 43;
+    CHECK(alternate.TryRetryTravel());
+}
 
 static void TestFailureMemory()
 {
@@ -808,8 +850,54 @@ static void TestQuestPolicy()
     CHECK(!QuestPolicy::Workable(false, 1, 1));                 // player kills / no ender
 }
 
+static void TestStarterCampRecovery()
+{
+    using namespace StarterRecovery;
+    CHECK(IsRouteFailure(WorldTaskType::Travel, TaskPhase::TravelToArea, FailureReason::Timeout));
+    CHECK(IsRouteFailure(WorldTaskType::QuestAccept, TaskPhase::Approach, FailureReason::Unreachable));
+    CHECK(IsRouteFailure(WorldTaskType::QuestObjective, TaskPhase::TravelToArea, FailureReason::Timeout));
+    CHECK(!IsRouteFailure(WorldTaskType::QuestObjective, TaskPhase::Search, FailureReason::Timeout));
+    CHECK(!IsRouteFailure(WorldTaskType::QuestTurnIn, TaskPhase::Search, FailureReason::NoTargets));
+    CHECK(!IsRouteFailure(WorldTaskType::Travel, TaskPhase::TravelToArea, FailureReason::Died));
+
+    Failures routes;
+    routes.Record(0, 1, 0, RouteWindowMs, RouteLimit);
+    CHECK(!routes.Reached(0, 1, 0, RouteWindowMs, RouteLimit));
+    routes.Record(360000, 1, 0, RouteWindowMs, RouteLimit);
+    CHECK(routes.Reached(360000, 1, 0, RouteWindowMs, RouteLimit));
+    CHECK(!routes.Reached(360000, 0, 0, RouteWindowMs, RouteLimit));
+    CHECK(!routes.Reached(RouteWindowMs + 1, 1, 0, RouteWindowMs, RouteLimit));
+    routes.Record(RouteWindowMs + 1, 1, 0, RouteWindowMs, RouteLimit);
+    CHECK(!routes.Reached(RouteWindowMs + 1, 1, 0, RouteWindowMs, RouteLimit));
+
+    CHECK(IsDangerousDeath(2, 14, 3));
+    CHECK(!IsDangerousDeath(2, 5, 3));
+    CHECK(!IsDangerousDeath(2, 1, 3));
+    CHECK(!IsDangerousDeath(11, 20, 3));
+    Failures deaths;
+    deaths.Record(1000, 1, 17, DeathWindowMs, DeathLimit);
+    deaths.Record(60000, 1, 17, DeathWindowMs, DeathLimit);
+    CHECK(!deaths.Reached(60000, 1, 17, DeathWindowMs, DeathLimit));
+    deaths.Record(120000, 1, 17, DeathWindowMs, DeathLimit);
+    CHECK(deaths.Reached(120000, 1, 17, DeathWindowMs, DeathLimit));
+    CHECK(!deaths.Reached(120000, 1, 14, DeathWindowMs, DeathLimit));
+    deaths.Record(140000, 1, 14, DeathWindowMs, DeathLimit);
+    CHECK(!deaths.Reached(140000, 1, 14, DeathWindowMs, DeathLimit));
+
+    Attempt cooldown;
+    CHECK(cooldown.Ready(0));
+    cooldown = { 0, false };
+    CHECK(!cooldown.Ready(RetryMs - 1));
+    CHECK(cooldown.Ready(RetryMs));
+    cooldown = { 100000, true };
+    CHECK(!cooldown.Ready(100000 + CooldownMs - 1));
+    CHECK(cooldown.Ready(100000 + CooldownMs));
+}
+
 int main()
 {
+    TestQuestTravelRecovery();
+    TestStarterCampRecovery();
     TestFailureMemory();
     TestReservations();
     TestPopulationGrid();

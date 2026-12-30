@@ -70,6 +70,12 @@ CoaBots.AutoLogin.MaxCount = 800
 CoaBots.AutoLogin.BatchSize = 10
 CoaBots.AutoLogin.BatchIntervalMs = 500
 
+# Vary how many existing bots are online. Choose a target every 90 seconds and
+# move toward it by up to three logins or logouts every five seconds.
+CoaBots.Population.Enable = 0
+CoaBots.Population.MinOnline = 150
+CoaBots.Population.MaxOnline = 200
+
 # Human-like solo behavior: a bot has a persistent profile and keeps one intent instead of
 # retrying a fixed quest/gather/fish/grind sequence on every idle tick. Values are milliseconds.
 CoaBots.Profile.IntentMinMs = 900000

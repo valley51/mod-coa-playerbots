@@ -35,13 +35,19 @@ namespace
     ExecResult FailNpc(Player* bot, BrainState& state, FailureReason reason)
     {
         WorldTask& task = state.task;
-        WorldBrainConfig const& cfg = WorldBrainSettings::Get();
-        if (task.npcSpawnId)
-            state.failures.Remember(FailKind::Npc, task.npcSpawnId, NowMs(), cfg.npcFailMs, uint8(reason));
         task.quest.lastFailure = reason;
         LOG_DEBUG(BotAI::BotDebugLog::LoggerName(bot->GetGUID()), "Bot '{}' could not deal with quest npc {} (spawn {}): {}.", bot->GetName(),
             task.npcEntry, task.npcSpawnId, FailureReasonName(reason));
         return ExecResult::Failed;
+    }
+
+    ExecResult RecoverNpcRoute(Player* bot, BrainState& state, FailureReason reason)
+    {
+        if (reason == FailureReason::Unreachable)
+            Count(state.metrics, &WorldMetrics::movementStuck);
+        if (WorldExecutor::RetryTravel(bot, state, reason))
+            return ExecResult::Running;
+        return FailNpc(bot, state, reason);
     }
 
     WorldObject* ResolveNpc(Player* bot, WorldTask const& task)
@@ -357,7 +363,7 @@ namespace QuestInteraction
                     return ExecResult::Running;
                 }
                 if (PhaseElapsed(state) > cfg.travelTimeoutMs)
-                    return FailNpc(bot, state, FailureReason::Timeout);
+                    return RecoverNpcRoute(bot, state, FailureReason::Timeout);
                 if (!task.taxiRequested && dist > cfg.taxiMinDistance)
                 {
                     task.taxiRequested = true;
@@ -368,10 +374,7 @@ namespace QuestInteraction
                 if (status == NavStatus::Arrived)
                     SetPhase(bot, state, TaskPhase::Search, "at the npc's spot");
                 else if (status == NavStatus::Stuck)
-                {
-                    Count(state.metrics, &WorldMetrics::movementStuck);
-                    return FailNpc(bot, state, FailureReason::Unreachable);
-                }
+                    return RecoverNpcRoute(bot, state, FailureReason::Unreachable);
                 return ExecResult::Running;
             }
             case TaskPhase::Search:
@@ -411,11 +414,11 @@ namespace QuestInteraction
                     return ExecResult::Running;
                 }
                 if (PhaseElapsed(state) > cfg.approachTimeoutMs)
-                    return FailNpc(bot, state, FailureReason::Unreachable);
+                    return RecoverNpcRoute(bot, state, FailureReason::Timeout);
                 NavStatus status = WorldExecutor::TravelTo(bot, state, WorldGoalSub::Npc, npc->GetPositionX(), npc->GetPositionY(),
                     npc->GetPositionZ(), INTERACTION_DISTANCE - 2.0f, npc->GetGUID().GetCounter(), dist > 60.0f);
                 if (status == NavStatus::Stuck)
-                    return FailNpc(bot, state, FailureReason::Unreachable);
+                    return RecoverNpcRoute(bot, state, FailureReason::Unreachable);
                 return ExecResult::Running;
             }
             case TaskPhase::Execute:

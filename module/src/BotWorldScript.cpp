@@ -21,6 +21,8 @@
 #include "Creature.h"
 #include "Map.h"
 #include "Unit.h"
+#include "DatabaseEnv.h"
+#include "DatabaseScript.h"
 #include "KillRewarder.h"
 #include "Log.h"
 #include "Group.h"
@@ -156,7 +158,7 @@ namespace
 
             Group* group = human->GetGroup();
             Player* bot = nullptr;
-            WorldBrainInternal::BrainState* brain = nullptr;
+            BrainState* brain = nullptr;
 
             if (!pending.requestSubmitted)
             {
@@ -173,7 +175,7 @@ namespace
                         !BotMgr::IsBotAccountId(candidate->GetSession()->GetAccountId()))
                         continue;
 
-                    WorldBrainInternal::BrainState* candidateBrain =
+                    BrainState* candidateBrain =
                         WorldBrainInternal::FindState(candidate->GetGUID());
                     if (!candidateBrain)
                         continue;
@@ -541,11 +543,14 @@ public:
     }
 
     // One line per bot death, so what kills the open-world bots can be counted instead of guessed: the killer, its level
-    // against the bot's, how many creatures were on the bot, where. Runs on a map thread and only reads and logs.
+    // against the bot's, how many creatures were on the bot, where.
     void OnPlayerKilledByCreature(Creature* killer, Player* killed) override
     {
         if (!killer || !killed || !BotMgr::IsBotAccountId(killed->GetSession()->GetAccountId()))
             return;
+
+        if (!killer->GetCharmerOrOwnerPlayerOrPlayerItself())
+            WorldBrain::NoteCreatureDeath(killed, killer->GetLevel());
 
         CreatureTemplate const* cinfo = killer->GetCreatureTemplate();
         Group const* group = killed->GetGroup();
@@ -559,7 +564,7 @@ public:
     {
         if (!player)
             return;
-        HumanLike::GlobalSocialChatPendingQueue().Forget(player->GetGUID());
+        HumanLike::GlobalSocialChatPendingQueue().Forget(player->GetGUID().GetCounter());
         HumanLike::GlobalSocialChatRequestGate().Forget(player->GetGUID().GetCounter());
         if (!BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
             return;
@@ -620,7 +625,7 @@ public:
     {
         if (!player)
             return;
-        HumanLike::GlobalSocialChatPendingQueue().Forget(player->GetGUID());
+        HumanLike::GlobalSocialChatPendingQueue().Forget(player->GetGUID().GetCounter());
         HumanLike::GlobalSocialChatRequestGate().Forget(player->GetGUID().GetCounter());
         if (!BotMgr::IsBotAccountId(player->GetSession()->GetAccountId()))
             return;
@@ -720,8 +725,27 @@ public:
     }
 };
 
+class coa_playerbots_databasescript : public DatabaseScript
+{
+public:
+    coa_playerbots_databasescript() : DatabaseScript("coa_playerbots_databasescript") { }
+
+    void OnDatabaseSelectIndexLogout(Player* player, uint32& statementIndex, uint32& statementParam) override
+    {
+        if (!player || statementIndex != CHAR_UPD_ACCOUNT_ONLINE)
+            return;
+        ObjectGuid::LowType const guid = player->GetGUID().GetCounter();
+        if (sBotMgr->FindBotPlayer(guid) == player)
+        {
+            statementIndex = CHAR_UPD_CHAR_OFFLINE;
+            statementParam = guid;
+        }
+    }
+};
+
 void AddSC_coa_playerbots_worldscript()
 {
     new coa_playerbots_worldscript();
     new coa_playerbots_playerscript();
+    new coa_playerbots_databasescript();
 }

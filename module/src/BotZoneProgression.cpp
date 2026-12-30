@@ -230,6 +230,11 @@ namespace BotZoneProgression
         { "Dalaran",            4395, 571,   5807.98f,    588.487f, 660.94f,  1.66594f,  TEAM_NEUTRAL,  70, 80 },
     };
 
+    std::span<ZoneHub const> StartingHubs()
+    {
+        return STARTING_HUBS;
+    }
+
     ZoneHub const* GetStartingHubForRace(uint8 race)
     {
         for (ZoneHub const& hub : STARTING_HUBS)
