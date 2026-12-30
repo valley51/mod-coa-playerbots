@@ -17,15 +17,21 @@
 #include "BotAI.h"
 #include "BotMgr.h"
 #include "BotSpawnRandom.h"
+#include "CharacterCache.h"
+#include "Chat.h"
 #include "ClassSpecRoles.h"
+#include "CommandScript.h"
 #include "Config.h"
 #include "DBCStores.h"
 #include "GameTime.h"
 #include "Group.h"
 #include "LFGMgr.h"
 #include "Log.h"
+#include "ObjectAccessor.h"
+#include "ObjectMgr.h"
 #include "Player.h"
 #include "PlayerScript.h"
+#include "RBAC.h"
 #include "ScriptMgr.h"
 #include "WorldPacket.h"
 #include "WorldScript.h"
@@ -39,8 +45,7 @@
 
 namespace
 {
-constexpr std::array<uint8, 5> ALLIANCE_RACES = { 1, 3, 4, 7, 11 };
-constexpr std::array<uint8, 5> HORDE_RACES = { 2, 5, 6, 8, 10 };
+std::string const QueueModeSetting = "core.lfg_queue_mode";
 
 // Guards against this file's own bots' JoinLfg calls re-triggering PLAYERHOOK_CAN_JOIN_LFG and
 // cascading into filling for a fill-bot's own join.
@@ -78,23 +83,37 @@ struct LfgFillOperation
     uint32 creationAttempts{0};
     uint32 ageMs{0};
     LfgFillOperationState state{LfgFillOperationState::ACTIVE};
+
+    ObjectGuid QueueGuid() const { return groupGuid ? groupGuid : initiator; }
+};
+
+struct LfgFillRequest
+{
+    ObjectGuid queueGuid;
+    uint8 roles;
 };
 
 std::atomic<uint64> s_nextOpId{1};
 std::unordered_map<uint64, LfgFillOperation> activeOperations;
 std::unordered_map<ObjectGuid, uint64> initiatorToOpId;
+std::unordered_map<ObjectGuid, LfgFillRequest> pendingRequests;
+std::unordered_map<ObjectGuid, uint64> reservedQueueEntries;
+
+bool IsLfgFillEnabled()
+{
+    return sBotMgr->BotsEnabled() && sConfigMgr->GetOption<bool>("CoaBots.LfgFill.Enable", true);
+}
+
+bool WantsBotFill(Player const& player)
+{
+    PlayerSettingVector const* settings = player.FindPlayerSettings(QueueModeSetting);
+    return settings && !settings->empty() && settings->front().value == uint32(lfg::LfgCompositionMode::BOT_FILL);
+}
 
 std::mt19937& Rng()
 {
     static std::mt19937 rng(std::random_device{}());
     return rng;
-}
-
-uint8 PickRaceForTeam(TeamId team)
-{
-    auto const& races = (team == TEAM_ALLIANCE) ? ALLIANCE_RACES : HORDE_RACES;
-    std::uniform_int_distribution<size_t> dist(0, races.size() - 1);
-    return races[dist(Rng())];
 }
 
 bool BotMatchesRole(Player* bot, uint8 roleBit)
@@ -107,6 +126,29 @@ bool BotMatchesRole(Player* bot, uint8 roleBit)
         case lfg::PLAYER_ROLE_DAMAGE: return role == BotRole::Dps || role == BotRole::Support;
         default: return false;
     }
+}
+
+BotRole RoleForQueueBit(uint8 roleBit)
+{
+    if (roleBit == lfg::PLAYER_ROLE_TANK)
+        return BotRole::Tank;
+    if (roleBit == lfg::PLAYER_ROLE_HEALER)
+        return BotRole::Healer;
+    return BotRole::Dps;
+}
+
+bool PrepareBotForRole(Player* bot, uint8 roleBit)
+{
+    if (BotMatchesRole(bot, roleBit))
+        return true;
+
+    BotRole const role = RoleForQueueBit(roleBit);
+    uint32 const spec = BotAI::FindSpecForRole(bot->getClass(), role);
+    if (!spec)
+        return role == BotRole::Dps;
+
+    sBotMgr->LearnSpecialization(bot->GetGUID().GetCounter(), spec, nullptr);
+    return BotMatchesRole(bot, roleBit);
 }
 
 bool JoinBotToLfg(Player* bot, uint8 roleBit, lfg::LfgDungeonSet dungeons, uint64 opId)
@@ -136,24 +178,28 @@ bool JoinBotToLfg(Player* bot, uint8 roleBit, lfg::LfgDungeonSet dungeons, uint6
     {
         auto it = activeOperations.find(opId);
         if (it != activeOperations.end())
+        {
             it->second.queuedBotGuids.insert(bot->GetGUID().GetCounter());
+            reservedQueueEntries[bot->GetGUID()] = opId;
+        }
     }
 
     return true;
 }
 
-void FillRole(uint8 roleBit, TeamId team, lfg::LfgDungeonSet const& dungeons, ObjectGuid excludeGuid,
+void FillRole(uint8 roleBit, Player const& initiator, lfg::LfgDungeonSet const& dungeons,
     std::vector<ObjectGuid>& attemptedThisPass, uint64 opId)
 {
     if (!sBotMgr->BotsEnabled())
         return;
 
+    TeamId const team = initiator.GetTeamId();
     std::vector<Player*> eligible;
     for (Player* bot : sBotMgr->GetOnlineBots())
     {
-        if (bot->GetGUID() == excludeGuid)
+        if (bot->GetGUID() == initiator.GetGUID())
             continue;
-        if (bot->GetTeamId() != team || !bot->IsAlive())
+        if (bot->GetTeamId() != team || !bot->IsAlive() || bot->IsInCombat() || bot->IsBeingTeleported())
             continue;
         if (bot->GetGroup())
             continue;
@@ -168,7 +214,7 @@ void FillRole(uint8 roleBit, TeamId team, lfg::LfgDungeonSet const& dungeons, Ob
         if (std::find(attemptedThisPass.begin(), attemptedThisPass.end(), bot->GetGUID()) != attemptedThisPass.end())
             return false;
         attemptedThisPass.push_back(bot->GetGUID());
-        return JoinBotToLfg(bot, roleBit, dungeons, opId);
+        return PrepareBotForRole(bot, roleBit) && JoinBotToLfg(bot, roleBit, dungeons, opId);
     };
 
     LOG_INFO("module.coa-playerbots.lfgfill", "BotLfgFill: looking for a role {} bot among {} idle online bots of team {}.", uint32(roleBit), eligible.size(), uint32(team));
@@ -179,41 +225,14 @@ void FillRole(uint8 roleBit, TeamId team, lfg::LfgDungeonSet const& dungeons, Ob
             return;
     }
 
-    // Pass 2, Tank/Healer only: respec a random idle bot of some OTHER role into this one.
-    if (roleBit == lfg::PLAYER_ROLE_TANK || roleBit == lfg::PLAYER_ROLE_HEALER)
-    {
-        BotRole neededRole = (roleBit == lfg::PLAYER_ROLE_TANK) ? BotRole::Tank : BotRole::Healer;
-        for (Player* bot : eligible)
-        {
-            if (std::find(attemptedThisPass.begin(), attemptedThisPass.end(), bot->GetGUID()) != attemptedThisPass.end())
-                continue;
-            uint32 spec = BotAI::FindSpecForRole(bot->getClass(), neededRole);
-            if (!spec)
-                continue;
-
-            LOG_DEBUG("module.coa-playerbots",
-                "BotLfgFill: respeccing bot '{}' to spec {} for {} role.",
-                bot->GetName(), spec, roleBit == lfg::PLAYER_ROLE_TANK ? "tank" : "healer");
-            sBotMgr->LearnSpecialization(bot->GetGUID().GetCounter(), spec, nullptr);
-
-            if (tryJoin(bot))
-                return;
-        }
-
-        LOG_INFO("module.coa-playerbots.lfgfill",
-            "BotLfgFill: no online {} bot available for team {} (none to respec either).",
-            roleBit == lfg::PLAYER_ROLE_TANK ? "tank" : "healer", uint32(team));
-        return;
-    }
-
-    // Pass 3: Damage role. Try every remaining eligible candidate.
+    // Pass 2: Try an idle bot that can switch to the requested role.
     for (Player* bot : eligible)
     {
         if (tryJoin(bot))
             return;
     }
 
-    // Pass 4: Reuse existing offline bot if available, or spawn a new random bot if attempts allow.
+    // Pass 3: Reuse an offline bot or create a level-appropriate replacement.
     auto itOp = activeOperations.find(opId);
     if (itOp != activeOperations.end() && itOp->second.creationAttempts >= 5)
     {
@@ -238,7 +257,14 @@ void FillRole(uint8 roleBit, TeamId team, lfg::LfgDungeonSet const& dungeons, Ob
         }
     }
 
+    BotRole const role = RoleForQueueBit(roleBit);
     ObjectGuid::LowType candidateGuid = sBotMgr->FindEligibleOfflineBot(team, minLvl, maxLvl, excludedGuids);
+    if (candidateGuid && role != BotRole::Dps)
+    {
+        CharacterCacheEntry const* candidate = sCharacterCache->GetCharacterCacheByGuid(ObjectGuid::Create<HighGuid::Player>(candidateGuid));
+        if (!candidate || !BotAI::FindSpecForRole(candidate->Class, role))
+            candidateGuid = 0;
+    }
     if (candidateGuid)
     {
         if (itOp != activeOperations.end())
@@ -251,11 +277,15 @@ void FillRole(uint8 roleBit, TeamId team, lfg::LfgDungeonSet const& dungeons, Ob
         return;
     }
 
-    uint8 race = PickRaceForTeam(team);
-    ObjectGuid::LowType newGuid = BotSpawn::CreateOneRandomBot(race, nullptr);
+    uint8 const race = initiator.getRace();
+    ObjectGuid::LowType newGuid = 0;
+    for (uint8 classId = CLASS_BARBARIAN; classId < MAX_CLASSES && !newGuid; ++classId)
+        if (BotAI::FindSpecForRole(classId, role) && sObjectMgr->GetPlayerInfo(race, classId))
+            newGuid = BotSpawn::CreateClassBot(classId, race, initiator.GetLevel());
     if (!newGuid)
     {
-        LOG_ERROR("module.coa-playerbots", "BotLfgFill: could not create reserve dps bot for team {}.", uint32(team));
+        LOG_ERROR("module.coa-playerbots", "BotLfgFill: could not create a reserve bot for role {} on team {}.",
+            uint32(roleBit), uint32(team));
         return;
     }
 
@@ -277,7 +307,8 @@ void ProcessPendingLogins(uint32 diff)
         it->ageMs += diff;
         if (Player* bot = sBotMgr->FindBotPlayer(it->guid))
         {
-            JoinBotToLfg(bot, it->roleBit, it->dungeons, it->opId);
+            if (PrepareBotForRole(bot, it->roleBit))
+                JoinBotToLfg(bot, it->roleBit, it->dungeons, it->opId);
             it = pendingLogins.erase(it);
         }
         else if (it->ageMs > PENDING_LOGIN_TIMEOUT_MS)
@@ -387,10 +418,12 @@ void RetryLfgTeleport(Player* bot, Group* grp)
         bot->IsFlying(), bot->IsMounted());
     if (bot->IsMounted())
         bot->Dismount();
-    // A bot has no client to report that it landed, so a "falling" flag left over from a flight or a knock-back stays up for good, and LFGMgr
-    // refuses to teleport a falling player (LFG_TELEPORTERROR_FALLING). The bot is about to leave this spot anyway.
+    // Player::IsFalling uses the last reported fall height. A detached session has no client to report landing.
     if (bot->IsFalling())
+    {
         bot->RemoveUnitMovementFlag(MOVEMENTFLAG_FALLING | MOVEMENTFLAG_FALLING_FAR);
+        bot->SetFallInformation(GameTime::GetGameTime().count(), bot->GetPositionZ());
+    }
     sLFGMgr->TeleportPlayer(bot, false);
 }
 
@@ -459,10 +492,10 @@ void CleanupOperation(uint64 opId)
     for (ObjectGuid::LowType lowGuid : it->second.queuedBotGuids)
     {
         ObjectGuid guid = ObjectGuid::Create<HighGuid::Player>(lowGuid);
-        if (sLFGMgr->GetState(guid) == lfg::LFG_STATE_QUEUED)
-        {
+        lfg::LfgState const state = sLFGMgr->GetState(guid);
+        if (state == lfg::LFG_STATE_QUEUED || state == lfg::LFG_STATE_PROPOSAL)
             sLFGMgr->LeaveLfg(guid);
-        }
+        reservedQueueEntries.erase(guid);
         queuedBots.erase(std::remove(queuedBots.begin(), queuedBots.end(), lowGuid), queuedBots.end());
     }
 
@@ -470,6 +503,7 @@ void CleanupOperation(uint64 opId)
     pendingLogins.erase(std::remove_if(pendingLogins.begin(), pendingLogins.end(),
         [opId](PendingLfgBotJoin const& p) { return p.opId == opId; }), pendingLogins.end());
 
+    reservedQueueEntries.erase(it->second.QueueGuid());
     initiatorToOpId.erase(it->second.initiator);
     activeOperations.erase(it);
 }
@@ -481,14 +515,78 @@ void ProcessOperationsTimeout(uint32 diff)
     for (auto& [id, op] : activeOperations)
     {
         op.ageMs += diff;
-        // Check if initiator is still in queue
-        if (sLFGMgr->GetState(op.initiator) == lfg::LFG_STATE_NONE || op.ageMs > OPERATION_TIMEOUT_MS)
-        {
+        lfg::LfgState const state = sLFGMgr->GetState(op.initiator);
+        if (state == lfg::LFG_STATE_PROPOSAL)
+            continue;
+        if (state == lfg::LFG_STATE_NONE || state == lfg::LFG_STATE_DUNGEON || op.ageMs > OPERATION_TIMEOUT_MS)
             toCleanup.push_back(id);
-        }
     }
     for (uint64 id : toCleanup)
         CleanupOperation(id);
+}
+
+void StartFill(Player& player, uint8 roles)
+{
+    Group* group = player.GetGroup();
+    if (group && (group->GetLeaderGUID() != player.GetGUID() || group->GetMembersCount() >= MAXGROUPSIZE))
+        return;
+
+    lfg::LfgDungeonSet const dungeons = sLFGMgr->GetSelectedDungeons(player.GetGUID());
+    if (dungeons.empty() || !(roles & (lfg::PLAYER_ROLE_TANK | lfg::PLAYER_ROLE_HEALER | lfg::PLAYER_ROLE_DAMAGE)))
+        return;
+
+    std::vector<BotLfgFill::RealMemberRole> members{{roles}};
+    if (group)
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+            if (Player* member = ref->GetSource(); member && member != &player)
+            {
+                uint8 const selected = sLFGMgr->GetRoles(member->GetGUID());
+                members.push_back({selected ? selected : uint8(lfg::PLAYER_ROLE_DAMAGE)});
+            }
+
+    BotLfgFill::RoleAssignmentResult const plan = BotLfgFill::SolvePartyRoles(members);
+    if (!(plan.tankBotsNeeded || plan.healerBotsNeeded || plan.dpsBotsNeeded))
+        return;
+
+    ObjectGuid const initiator = player.GetGUID();
+    if (auto existing = initiatorToOpId.find(initiator); existing != initiatorToOpId.end())
+        CleanupOperation(existing->second);
+
+    uint64 const opId = s_nextOpId++;
+    LfgFillOperation& op = activeOperations[opId];
+    op.id = opId;
+    op.initiator = initiator;
+    op.groupGuid = group ? group->GetGUID() : ObjectGuid::Empty;
+    initiatorToOpId[initiator] = opId;
+    reservedQueueEntries[op.QueueGuid()] = opId;
+
+    LOG_INFO("module.coa-playerbots.lfgfill", "BotLfgFill: '{}' queues (roles {}, {} dungeon(s), group {}), filling with bots.",
+        player.GetName(), uint32(roles), dungeons.size(), members.size());
+    std::vector<ObjectGuid> attemptedThisPass;
+    if (plan.tankBotsNeeded)
+        FillRole(lfg::PLAYER_ROLE_TANK, player, dungeons, attemptedThisPass, opId);
+    if (plan.healerBotsNeeded)
+        FillRole(lfg::PLAYER_ROLE_HEALER, player, dungeons, attemptedThisPass, opId);
+    for (uint32 i = 0; i < plan.dpsBotsNeeded; ++i)
+        FillRole(lfg::PLAYER_ROLE_DAMAGE, player, dungeons, attemptedThisPass, opId);
+}
+
+void ProcessFillRequests()
+{
+    decltype(pendingRequests) requests;
+    requests.swap(pendingRequests);
+    for (auto const& [guid, request] : requests)
+    {
+        Player* player = ObjectAccessor::FindConnectedPlayer(guid);
+        if (!player)
+            continue;
+
+        Group* group = player->GetGroup();
+        ObjectGuid const currentQueue = group ? group->GetGUID() : guid;
+        lfg::LfgState const state = sLFGMgr->GetState(currentQueue);
+        if (currentQueue == request.queueGuid && (state == lfg::LFG_STATE_QUEUED || state == lfg::LFG_STATE_ROLECHECK))
+            StartFill(*player, request.roles);
+    }
 }
 
 class coa_lfg_fill_playerscript : public PlayerScript
@@ -500,101 +598,111 @@ public:
     {
         if (!player)
             return;
-        auto it = initiatorToOpId.find(player->GetGUID());
+        ObjectGuid const guid = player->GetGUID();
+        pendingRequests.erase(guid);
+        auto it = initiatorToOpId.find(guid);
         if (it != initiatorToOpId.end())
-        {
             CleanupOperation(it->second);
-        }
     }
 
     bool OnPlayerCanJoinLfg(Player* player, uint8 roles, std::set<uint32>& dungeons, std::string const& /*comment*/) override
     {
-        if (filling || dungeons.empty() || !sBotMgr->BotsEnabled() || !sConfigMgr->GetOption<bool>("CoaBots.LfgFill.Enable", true))
+        if (filling || dungeons.empty() || !IsLfgFillEnabled())
             return true;
 
         LFGDungeonEntry const* firstDungeon = sLFGDungeonStore.LookupEntry(*dungeons.begin());
         if (!firstDungeon || firstDungeon->TypeID == lfg::LFG_TYPE_RAID)
-            return true; // Raids out of scope
-
-        lfg::LfgQueuePolicy policy;
-        sScriptMgr->OnResolveLfgQueuePolicy(player->GetGUID(), policy);
-
-        // Strict intent gating: only BOT_FILL triggers bot spawning!
-        if (policy.compositionMode != lfg::LfgCompositionMode::BOT_FILL)
             return true;
 
-        LOG_INFO("module.coa-playerbots.lfgfill", "BotLfgFill: '{}' queues (roles {}, {} dungeon(s), group {}), filling with bots.",
-            player->GetName(), uint32(roles), dungeons.size(), player->GetGroup() ? player->GetGroup()->GetMembersCount() : 1u);
-
-        lfg::LfgDungeonSet dungeonsCopy(dungeons.begin(), dungeons.end());
-        TeamId team = player->GetTeamId();
-        ObjectGuid initiator = player->GetGUID();
-        std::vector<ObjectGuid> attemptedThisPass;
-
-        if (Group* grp = player->GetGroup())
+        ObjectGuid const guid = player->GetGUID();
+        lfg::LfgQueuePolicy policy;
+        sScriptMgr->OnResolveLfgQueuePolicy(guid, policy);
+        if (policy.compositionMode == lfg::LfgCompositionMode::BOT_FILL)
         {
-            if (grp->GetMembersCount() >= 5)
-                return true;
+            Group* group = player->GetGroup();
+            pendingRequests[guid] = {group ? group->GetGUID() : guid, roles};
+        }
+        return true;
+    }
+};
 
-            std::vector<BotLfgFill::RealMemberRole> memberRoles;
-            for (GroupReference* itr = grp->GetFirstMember(); itr != nullptr; itr = itr->next())
-            {
-                if (Player* member = itr->GetSource())
-                {
-                    uint8 r = sLFGMgr->GetRoles(member->GetGUID());
-                    if (r == 0)
-                        r = lfg::PLAYER_ROLE_DAMAGE;
-                    memberRoles.push_back({ r });
-                }
-            }
+class coa_lfg_fill_commandscript : public CommandScript
+{
+public:
+    coa_lfg_fill_commandscript() : CommandScript("coa_lfg_fill_commandscript") { }
 
-            BotLfgFill::RoleAssignmentResult const plan = BotLfgFill::SolvePartyRoles(memberRoles);
-            uint32 const totalBotsNeeded = plan.tankBotsNeeded + plan.healerBotsNeeded + plan.dpsBotsNeeded;
-            if (totalBotsNeeded == 0)
-                return true;
+    Acore::ChatCommands::ChatCommandTable GetCommands() const override
+    {
+        using namespace Acore::ChatCommands;
+        static ChatCommandTable commands = {
+            { "lfg mode", HandleQueueMode, SEC_PLAYER, Console::No },
+        };
+        return commands;
+    }
 
-            uint64 const opId = s_nextOpId++;
-            LfgFillOperation op;
-            op.id = opId;
-            op.initiator = initiator;
-            op.groupGuid = grp->GetGUID();
-            activeOperations[opId] = op;
-            initiatorToOpId[op.initiator] = opId;
-
-            if (plan.tankBotsNeeded > 0)
-                FillRole(lfg::PLAYER_ROLE_TANK, team, dungeonsCopy, initiator, attemptedThisPass, opId);
-            if (plan.healerBotsNeeded > 0)
-                FillRole(lfg::PLAYER_ROLE_HEALER, team, dungeonsCopy, initiator, attemptedThisPass, opId);
-
-            for (uint32 i = 0; i < plan.dpsBotsNeeded; ++i)
-                FillRole(lfg::PLAYER_ROLE_DAMAGE, team, dungeonsCopy, initiator, attemptedThisPass, opId);
-
+    static bool HandleQueueMode(ChatHandler* handler, Optional<std::string> mode)
+    {
+        Player* player = handler->GetPlayer();
+        if (!mode)
+        {
+            handler->PSendSysMessage("Dungeon Finder mode: {}. Use .lfg mode matchmaking or .lfg mode botfill.",
+                WantsBotFill(*player) ? "botfill" : "matchmaking");
+            return true;
+        }
+        if (*mode != "matchmaking" && *mode != "botfill")
+        {
+            handler->SendSysMessage("Use .lfg mode matchmaking or .lfg mode botfill.");
+            return true;
+        }
+        if (!handler->HasPermission(rbac::RBAC_PERM_JOIN_DUNGEON_FINDER))
+        {
+            handler->SendSysMessage("Dungeon Finder is unavailable for this character.");
             return true;
         }
 
-        // Solo player bot fill
-        std::vector<BotLfgFill::RealMemberRole> soloMember = { { roles ? roles : static_cast<uint8>(lfg::PLAYER_ROLE_DAMAGE) } };
-        BotLfgFill::RoleAssignmentResult const soloPlan = BotLfgFill::SolvePartyRoles(soloMember);
-        uint32 const totalSoloBots = soloPlan.tankBotsNeeded + soloPlan.healerBotsNeeded + soloPlan.dpsBotsNeeded;
-        if (totalSoloBots == 0)
+        lfg::LfgState const state = sLFGMgr->GetState(player->GetGUID());
+        if (state == lfg::LFG_STATE_QUEUED || state == lfg::LFG_STATE_ROLECHECK || state == lfg::LFG_STATE_PROPOSAL)
+        {
+            handler->SendSysMessage("Leave the Dungeon Finder queue before changing mode.");
             return true;
-
-        uint64 const opId = s_nextOpId++;
-        LfgFillOperation op;
-        op.id = opId;
-        op.initiator = initiator;
-        activeOperations[opId] = op;
-        initiatorToOpId[op.initiator] = opId;
-
-        if (soloPlan.tankBotsNeeded > 0)
-            FillRole(lfg::PLAYER_ROLE_TANK, team, dungeonsCopy, initiator, attemptedThisPass, opId);
-        if (soloPlan.healerBotsNeeded > 0)
-            FillRole(lfg::PLAYER_ROLE_HEALER, team, dungeonsCopy, initiator, attemptedThisPass, opId);
-
-        for (uint32 i = 0; i < soloPlan.dpsBotsNeeded; ++i)
-            FillRole(lfg::PLAYER_ROLE_DAMAGE, team, dungeonsCopy, initiator, attemptedThisPass, opId);
-
+        }
+        bool const botFill = *mode == "botfill";
+        if (botFill && !IsLfgFillEnabled())
+        {
+            handler->SendSysMessage("Dungeon Finder bot fill is currently unavailable.");
+            return true;
+        }
+        player->UpdatePlayerSetting(QueueModeSetting, 0,
+            uint32(botFill ? lfg::LfgCompositionMode::BOT_FILL : lfg::LfgCompositionMode::MATCHMAKING));
+        handler->PSendSysMessage("Dungeon Finder mode: {}.", *mode);
         return true;
+    }
+};
+
+class coa_lfg_fill_matchscript : public PlayerbotScript
+{
+public:
+    coa_lfg_fill_matchscript() : PlayerbotScript("coa_lfg_fill_matchscript") { }
+
+    bool OnPlayerbotCheckLFGQueue(lfg::Lfg5Guids const& queues) override
+    {
+        uint64 operation = 0;
+        uint8 members = 0;
+        uint8 reserved = 0;
+        for (ObjectGuid const& guid : queues.guids)
+        {
+            if (guid.IsEmpty())
+                break;
+            ++members;
+            auto const entry = reservedQueueEntries.find(guid);
+            if (entry == reservedQueueEntries.end())
+                continue;
+            if (operation && operation != entry->second)
+                return false;
+            operation = entry->second;
+            ++reserved;
+        }
+        return !operation || reserved == members;
     }
 };
 
@@ -605,18 +713,17 @@ public:
 
     void OnUpdate(uint32 diff) override
     {
-        if (!sBotMgr->BotsEnabled() || !sConfigMgr->GetOption<bool>("CoaBots.LfgFill.Enable", true))
+        if (!IsLfgFillEnabled())
         {
-            if (!pendingLogins.empty() || !queuedBots.empty() || !activeOperations.empty())
-            {
-                pendingLogins.clear();
-                queuedBots.clear();
-                activeOperations.clear();
-                initiatorToOpId.clear();
-            }
+            while (!activeOperations.empty())
+                CleanupOperation(activeOperations.begin()->first);
+            pendingRequests.clear();
+            pendingLogins.clear();
+            queuedBots.clear();
             return;
         }
 
+        ProcessFillRequests();
         ProcessPendingLogins(diff);
         ProcessQueuedBots();
         ProcessGroupRoleChecks();
@@ -631,16 +738,19 @@ public:
 
     bool HasLfgAutoFillProvider() const override
     {
-        return sBotMgr->BotsEnabled() && sConfigMgr->GetOption<bool>("CoaBots.LfgFill.Enable", true);
+        return IsLfgFillEnabled();
     }
 
-    // A filler bot must queue for a real five-player match with the person it was called for. The queue policy comes from each character's
-    // saved dungeon-finder mode, and almost every bot holds the old default (matchmaking), which scaling turns into "current party": the
-    // filler then formed a one-player proposal of its own, accepted it and walked into a dungeon alone while the player kept waiting.
     void OnResolveLfgQueuePolicy(ObjectGuid const& guid, lfg::LfgQueuePolicy& policy) override
     {
-        if (!filling || guid.IsGroup())
+        if (guid.IsGroup())
             return;
+        if (!filling)
+        {
+            Player const* player = ObjectAccessor::FindConnectedPlayer(guid);
+            if (!player || !WantsBotFill(*player) || !IsLfgFillEnabled())
+                return;
+        }
         policy.compositionMode = lfg::LfgCompositionMode::BOT_FILL;
         policy.bypassMatchmaking = false;
         policy.requireStandardRoles = true;
@@ -653,6 +763,8 @@ public:
 void AddSC_coa_bot_lfg_fill_script()
 {
     new coa_lfg_fill_playerscript();
+    new coa_lfg_fill_commandscript();
+    new coa_lfg_fill_matchscript();
     new coa_lfg_fill_worldscript();
     new coa_lfg_fill_globalscript();
 }
