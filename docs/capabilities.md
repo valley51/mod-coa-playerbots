@@ -114,10 +114,10 @@ need the "why," not just the "what."
   equivalent button) pulls free bots into a group for whichever
   Tank/Healer/DPS roles are missing, giving real feedback if the bot pool
   is empty rather than failing silently.
-- **Dungeon Finder auto-fill** (`CoaBots.LfgFill.Enable`): a solo player
-  queuing for a dungeon via the real Dungeon Finder gets bots
-  automatically added for whichever roles their own selection doesn't
-  cover, so a full 5-man is ready immediately.
+- **Dungeon Finder auto-fill** (`CoaBots.LfgFill.Enable`): use
+  `.lfg mode botfill`, then queue for a dungeon through the Dungeon Finder.
+  Available bots fill the missing roles and use the normal ready prompt.
+  `.lfg mode matchmaking` restores the default queue mode. The choice is saved per character.
 - **Battleground auto-fill** (`CoaBots.BGFill.Enable`): both factions'
   queues are topped off with bots the moment anyone queues for a normal
   BG bracket, so matches pop immediately instead of waiting on real
